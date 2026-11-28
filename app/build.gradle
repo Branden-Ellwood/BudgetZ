@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.flexxy.budgetz'
+    namespace 'com.belcore.budgetz'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.flexxy.budgetz"
+        applicationId "com.belcore.budgetz"
         minSdk 24
         targetSdk 34
         versionCode 1
