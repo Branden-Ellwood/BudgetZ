@@ -1,4 +1,4 @@
-package com.flexxy.budgetz;
+package com.belcore.budgetz;
 
 import android.app.Activity;
 import android.content.ClipData;
