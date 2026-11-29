@@ -220,7 +220,7 @@ var WEEKS=52/12;
 var KEY='budgetz.v1';
 /* Inside the Android app a small bridge is present (copy, paste, share sheet). On the web it is absent and the page falls back. */
 var APP=!!window.BudgetBridge;
-var BZ_VERSION='1.2';
+var BZ_VERSION='1.3';
 function bridge(n,a){try{var b=window.BudgetBridge;return b&&b[n]?b[n](a):null}catch(e){return null}}
 
 var ICONS={
@@ -743,7 +743,7 @@ function textSheet(s){return '<h2>'+esc(s.title)+'<button class="iconbtn" type="
 /* BasketZ import ---------------------------------------------------------- */
 function b64dec(b){var s=b.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var bin=atob(s),by=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)by[i]=bin.charCodeAt(i);return new TextDecoder().decode(by)}
 function parseBasketZ(text){
-  text=String(text||'').trim(); if(!text)return {err:'Paste a message from BasketZ first.'};
+  text=String(text||'').trim(); if(!text)return {err:'Paste a message from BasketZ, or a purchases code, first.'};
   var m=/BC1:([A-Za-z0-9_-]+)/.exec(text);
   if(m){
     var d;try{d=JSON.parse(b64dec(m[1]))}catch(e){return {err:'The code looks cut off. Copy the whole message from BasketZ and paste it again.'}}
@@ -758,6 +758,14 @@ function parseBasketZ(text){
     });
     if(!stores.length)return {err:'No prices found in that message.'};
     return {stores:stores};
+  }
+  var m3=/BZT1:([A-Za-z0-9_-]+)/.exec(text);
+  if(m3){
+    var t;try{t=JSON.parse(b64dec(m3[1]))}catch(e){return {err:'The purchases code looks cut off. Copy the whole code again.'}}
+    if(!t||t.v!==1||!Array.isArray(t.t))return {err:'This purchases list is from a different version.'};
+    var ps=[];t.t.slice(0,300).forEach(function(o){if(!Array.isArray(o)||typeof o[0]!=='string')return;var a=num(o[1]);if(!(a>0&&a<1000000))return;ps.push({name:o[0].trim().slice(0,60),amount:r2(a),bucket:BUCKETS.indexOf(o[2])>=0?o[2]:'needs',store:typeof o[3]==='string'?o[3].slice(0,40):''})});
+    if(!ps.length)return {err:'That purchases list is empty.'};
+    return {purchases:ps};
   }
   var m2=/BZB1:([A-Za-z0-9_-]+)/.exec(text);
   if(m2){
@@ -785,6 +793,7 @@ function importSheet(s){
      '<div class="field"><label for="imp-f">Or choose a file</label><input class="in" id="imp-f" type="file" accept=".txt,.json,text/plain"></div>'+(s.err?'<div class="hint bad" role="alert">'+esc(s.err)+'</div>':'')+
      '<div class="foot"><span></span><div class="r"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Preview</button></div></div></form>';
   }
+  if(s.parsed.purchases)return purchSheet(s);
   var P=s.parsed, st=P.stores[s.store||0];
   return h+'<form data-form="import-apply">'+(P.stores.length>1?'<div class="field"><label for="imp-s">Store</label><select class="in" id="imp-s" data-act-change="imp-store">'+P.stores.map(function(x,k){return '<option value="'+k+'"'+(k===(s.store||0)?' selected':'')+'>'+esc(x.name)+' ('+x.items.length+')</option>'}).join('')+'</select></div>':'<p class="lbl" style="margin-bottom:8px">'+esc(st.name)+'</p>')+
    '<div class="list" style="max-height:38vh;overflow:auto;margin-bottom:12px">'+st.items.map(function(x,k){return '<label class="rowi" style="cursor:pointer"><span class="nm"><input type="checkbox" name="pick" value="'+k+'" checked style="width:20px;height:20px;accent-color:var(--ink)"> '+esc(x.name)+(x.size?' <span class="tag">'+esc(x.size)+'</span>':'')+(findItem(x.name)?' <span class="tag">Updates plan item</span>':'')+'</span><span class="am num">'+m0(x.price*x.qty)+(x.qty>1?' <span class="muted small">x'+x.qty+'</span>':'')+'</span></label>'}).join('')+'</div>'+
@@ -792,6 +801,18 @@ function importSheet(s){
    '<div class="field"><label for="imp-m">Add as</label><select class="in" id="imp-m" name="mode"><option value="each">One line per item</option><option value="one">One groceries line</option></select></div></div>'+
    '<div class="field"><span class="lbl">Type</span>'+radios('bucket','needs')+'</div><div class="hint" id="impHint"></div>'+
    '<div class="foot"><button class="btn" type="button" data-act="imp-back">Back</button><div class="r"><button class="btn primary" type="submit">Add to plan</button></div></div></form>';
+}
+
+function purchSheet(s){
+  var ps=s.parsed.purchases,tot=0;ps.forEach(function(x){tot+=x.amount});
+  return '<h2>Log purchases<button class="iconbtn" type="button" data-act="close" aria-label="Close">'+ic('x')+'</button></h2>'+
+   '<form data-form="purch-apply"><p class="muted" style="margin-bottom:12px">These were already bought, so they are added to your spending, not your plan. Untick anything you do not want, and change a type if it is wrong.</p>'+
+   '<div class="field"><label for="pu-d">Date</label><input class="in" id="pu-d" name="date" type="date" required value="'+defaultDate()+'"></div>'+
+   '<div class="list" style="max-height:40vh;overflow:auto;margin-bottom:12px">'+ps.map(function(x,k){
+     return '<div class="rowi"><label class="nm" style="cursor:pointer"><input type="checkbox" name="pick" value="'+k+'" checked style="width:20px;height:20px;margin-right:8px;vertical-align:middle">'+esc(x.name)+'</label>'+
+      '<span class="act"><span class="num">'+money(x.amount)+'</span> <select class="in" name="b'+k+'" aria-label="Type for '+esc(x.name)+'" style="width:auto;padding:6px 8px">'+BUCKETS.map(function(b){return '<option value="'+b+'"'+(x.bucket===b?' selected':'')+'>'+BN[b]+'</option>'}).join('')+'</select></span>'+(x.store?'<span class="sub" style="grid-column:1/-1">'+esc(x.store)+'</span>':'')+'</div>'}).join('')+'</div>'+
+   '<p class="muted small" style="margin-bottom:12px">'+ps.length+' items, '+money(r2(tot))+' in total</p>'+
+   '<div class="foot"><button class="btn" type="button" data-act="imp-back">Back</button><div class="r"><button class="btn primary" type="submit">Log as spending</button></div></div></form>';
 }
 
 /* ------------------------------------------------------------------ lock */
@@ -1159,6 +1180,11 @@ document.addEventListener('submit',async function(e){
     catch(x){ui.sheet={kind:'restore',err:'That is not a BudgetZ backup. Copy the whole backup text and try again.'};renderSheet()}
     return}
   if(kind==='import-parse'){var r=parseBasketZ(fd.get('text'));if(r.err){ui.sheet={kind:'import',err:r.err};renderSheet();return}ui.sheet={kind:'import',parsed:r,store:0};renderSheet();return}
+  if(kind==='purch-apply'){
+    var pp=ui.sheet.parsed.purchases,dt=String(fd.get('date')||defaultDate()),n=0;
+    fd.getAll('pick').map(Number).forEach(function(k){var x=pp[k];if(!x)return;var b=fd.get('b'+k);if(BUCKETS.indexOf(b)<0)b=x.bucket;S.txns.push({id:uid(),date:dt,amount:x.amount,name:x.name,bucket:b,itemId:''});n++});
+    if(!n){toast('Pick at least one item');return}
+    S.sample=false;ui.month=dt.slice(0,7);save();closeSheet();ui.tab='spend';render();toast('Logged '+n+' purchases');return}
   if(kind==='import-apply'){
     var st=ui.sheet.parsed.stores[ui.sheet.store||0],picks=fd.getAll('pick').map(Number).filter(function(k){return st.items[k]}).map(function(k){return st.items[k]});
     if(!picks.length){toast('Pick at least one item');return}
