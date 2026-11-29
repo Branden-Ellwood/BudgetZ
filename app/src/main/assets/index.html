@@ -1,10 +1,4 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
-<title>BudgetZ</title>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}</style></head><body><title>BudgetZ</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -175,6 +169,15 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.2}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}*{scroll-behavior:auto!important}}
 .scroll-x{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl .r{text-align:right;white-space:nowrap}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;word-break:break-all;color:var(--muted)}
+.sum{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.sum div{background:var(--surface2);border-radius:12px;padding:10px 12px}
+.sum b{display:block;font-family:var(--display);font-size:18px}
+details summary{padding:6px 0}
 pre.code{background:var(--surface2);border-radius:12px;padding:12px;font-size:12px;overflow-x:auto;margin:0;white-space:pre-wrap;word-break:break-all}
 
 @media (max-width:480px){.top .brand{font-size:0;gap:0}.top{gap:6px}.month span{min-width:96px;font-size:13px}.spacer{flex:0 0 0}.top .spacer:first-of-type{flex:1 1 0}}
@@ -196,8 +199,6 @@ pre.code{background:var(--surface2);border-radius:12px;padding:12px;font-size:12
 }
 </style>
 
-</head>
-<body>
 <div id="app"></div>
 <div id="sheetRoot"></div>
 <div id="lockRoot"></div>
@@ -255,7 +256,7 @@ function daysLeft(k){if(k<CUR)return 0;if(k>CUR)return dim(k);return dim(k)-NOW.
 
 /* ------------------------------------------------------------------ state */
 var START_MONTH=NOW.getDate()>=25?addMonth(CUR,1):CUR; /* near month end you are most likely planning the next month */
-function baseState(){return {v:1,t:0,currency:'P',income:0,tech:'50-30-20',split:{needs:50,wants:30,savings:20},hide:false,pin:null,sample:false,items:[],txns:[]}}
+function baseState(){return {v:1,t:0,currency:'P',income:0,tech:'50-30-20',split:{needs:50,wants:30,savings:20},hide:false,pin:null,sample:false,items:[],txns:[],extra:[],archives:[],statements:[],tips:{},tipLog:[],dismissed:{}}}
 function it(name,bucket,amount,o){o=o||{};return {id:uid(),name:name,bucket:bucket,amount:amount,freq:o.freq||'monthly',month:o.month||'',later:!!o.later,tag:o.tag||'',invest:false,target:0,due:0,note:o.note||''}}
 function seed(){
   var s=baseState(); s.income=1600; s.sample=true;
@@ -288,6 +289,22 @@ function clean(d){
       freq:FREQ[x.freq]?x.freq:'monthly',month:/^\d{4}-\d{2}$/.test(x.month||'')?x.month:'',later:!!x.later,tag:x.tag==='grocery'?'grocery':'',invest:!!x.invest,
       target:Math.max(0,num(x.target)),due:Math.min(31,Math.max(0,Math.round(num(x.due)))),note:typeof x.note==='string'?x.note.slice(0,120):''});
   });
+  var dt=function(v){return /^\d{4}-\d{2}-\d{2}$/.test(v||'')?v:''};
+  (Array.isArray(d.extra)?d.extra:[]).slice(0,5000).forEach(function(x){
+    if(!x||!dt(x.date))return;
+    s.extra.push({id:typeof x.id==='string'?x.id.slice(0,20):uid(),date:x.date,amount:Math.max(0,num(x.amount)),note:String(x.note||'').slice(0,60),alloc:(x.alloc==='split'||BUCKETS.indexOf(x.alloc)>=0)?x.alloc:'split'});
+  });
+  (Array.isArray(d.archives)?d.archives:[]).slice(0,200).forEach(function(a){
+    if(!a||typeof a.id!=='string'||!dt(a.from)||!dt(a.to))return;
+    s.archives.push({id:a.id.slice(0,20),created:+a.created||0,from:a.from,to:a.to,txns:+a.txns||0,extra:+a.extra||0,bytes:+a.bytes||0,enc:a.enc==='raw'?'raw':'gzip',sha:String(a.sha||'').slice(0,80),prev:String(a.prev||'').slice(0,80),chain:String(a.chain||'').slice(0,80)});
+  });
+  (Array.isArray(d.statements)?d.statements:[]).slice(0,200).forEach(function(a){
+    if(!a||typeof a.id!=='string'||!dt(a.from)||!dt(a.to))return;
+    s.statements.push({id:a.id.slice(0,40),created:+a.created||0,from:a.from,to:a.to,count:+a.count||0,bytes:+a.bytes||0,enc:a.enc==='raw'?'raw':'gzip',sha:String(a.sha||'').slice(0,80),blob:typeof a.blob==='string'?a.blob.slice(0,40):''});
+  });
+  if(d.tips&&typeof d.tips==='object')Object.keys(d.tips).slice(0,60).forEach(function(k){var v=d.tips[k];if(v&&isFinite(v.t))s.tips[k.slice(0,60)]={t:+v.t,title:String(v.title||'').slice(0,120),tone:v.tone==='bad'?'bad':v.tone==='good'?'good':'warn'}});
+  (Array.isArray(d.tipLog)?d.tipLog:[]).slice(0,10).forEach(function(v){if(v&&isFinite(v.t)&&isFinite(v.r))s.tipLog.push({k:String(v.k||'').slice(0,60),t:+v.t,r:+v.r,title:String(v.title||'').slice(0,120)})});
+  if(d.dismissed&&typeof d.dismissed==='object')Object.keys(d.dismissed).slice(0,60).forEach(function(k){s.dismissed[k.slice(0,60)]=1});
   (Array.isArray(d.txns)?d.txns:[]).slice(0,5000).forEach(function(x){
     if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||''))return;
     s.txns.push({id:typeof x.id==='string'?x.id.slice(0,20):uid(),date:x.date,amount:Math.max(0,num(x.amount)),name:String(x.name||'').slice(0,60),
@@ -298,7 +315,7 @@ function clean(d){
 var S=null;
 try{var raw=localStorage.getItem(KEY);if(raw)S=clean(JSON.parse(raw))}catch(e){}
 if(!S)S=APP?clean(null):seed(); /* the app starts blank; the web preview starts with an example plan */
-var ui={tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
+var ui={stmt:{range:'3m',from:'',to:'',arch:true,res:null,busy:false},tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
 
 /* ------------------------------------------------------------------ saving: this device first, private account copy when signed in */
 var dbDoc=null,dbTimer=null,dbBusy=false,dbDirty=false,backupOn=false;
@@ -307,6 +324,7 @@ function save(){
   S.t=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   if(dbDoc){dbDirty=true;clearTimeout(dbTimer);dbTimer=setTimeout(flushDb,800)}
+  if(S.txns.length+S.extra.length>HISTORY_LIMIT)setTimeout(function(){maybeArchive()},60);
 }
 (async function initBackup(){
   try{
@@ -344,11 +362,19 @@ function mEq(i,m){
 function inMonth(t,m){return t.date.slice(0,7)===m}
 function spentOn(id,m){var s=0;S.txns.forEach(function(t){if(t.itemId===id&&inMonth(t,m))s+=t.amount});return s}
 function savedAll(id){var s=0;S.txns.forEach(function(t){if(t.itemId===id)s+=t.amount});return s}
+function isPlanned(t){
+  if(t.itemId&&S.items.some(function(i){return i.id===t.itemId}))return true;
+  var f=t.name?findItem(t.name):null;return !!(f&&!f.later);
+}
 function calc(m){
-  var c={m:m,income:S.income,targets:{},planned:{needs:0,wants:0,savings:0},spent:{needs:0,wants:0,savings:0},n:0,unplanned:0,lv:{}};
+  var c={m:m,income:S.income,targets:{},planned:{needs:0,wants:0,savings:0},spent:{needs:0,wants:0,savings:0},n:0,unplanned:0,unplannedTop:null,extra:0,lv:{}};
   BUCKETS.forEach(function(b){c.targets[b]=S.income*S.split[b]/100});
+  /* money received during the month raises the budget; it is shared by your method or put in one bucket */
+  S.extra.forEach(function(x){if(x.date.slice(0,7)!==m)return;c.extra+=x.amount;
+    if(x.alloc==='split')BUCKETS.forEach(function(b){c.targets[b]+=x.amount*S.split[b]/100});else c.targets[x.alloc]+=x.amount});
+  c.income=S.income+c.extra;
   S.items.forEach(function(i){c.planned[i.bucket]+=mEq(i,m)});
-  S.txns.forEach(function(t){if(inMonth(t,m)){c.spent[t.bucket]+=t.amount;c.n++;if(!t.itemId&&t.bucket!=='savings')c.unplanned+=t.amount}});
+  S.txns.forEach(function(t){if(inMonth(t,m)){c.spent[t.bucket]+=t.amount;c.n++;if(!isPlanned(t)&&t.bucket!=='savings'){c.unplanned+=t.amount;if(!c.unplannedTop||t.amount>c.unplannedTop.amount)c.unplannedTop=t}}});
   c.plannedTotal=c.planned.needs+c.planned.wants+c.planned.savings;
   c.p=elapsed(m); c.left=daysLeft(m);
   c.safe=c.targets.needs+c.targets.wants-c.spent.needs-c.spent.wants;
@@ -390,33 +416,52 @@ function parseEntry(text){
   return {name:found?found.name:name.replace(/^./,function(c){return c.toUpperCase()}),amount:amt,bucket:bucket,itemId:found?found.id:''};
 }
 function coach(c){
-  var out=[], BNm=BN;
-  if(c.income<=0)return {tone:'warn',list:[{tone:'warn',ic:'alert',t:'Add your budget amount',b:'Tell BudgetZ how much money you have and it will split it for you.',a:{go:'settings',label:'Set budget amount'}}]};
+  var out=[];
+  function add(k,tone,icn,t,b,act){out.push({k:k,tone:tone,ic:icn,t:t,b:b,a:act})}
+  if(c.income<=0)return {tone:'warn',list:[{k:'no-income',tone:'warn',ic:'alert',t:'Add your budget amount',b:'Tell BudgetZ how much money you have and it will split it for you.',a:{go:'settings',label:'Set budget amount'}}]};
   ['needs','wants'].forEach(function(b){
     var over=c.planned[b]-c.targets[b];
     if(over>0.5){var names=topItems(b,c.m,3).map(function(i){return i.name}).join(', ');
-      out.push({tone:'warn',ic:'alert',t:BNm[b]+' plan is '+m0(over)+' over its share',b:'Trim or move something to your wishlist. Biggest '+BNm[b].toLowerCase()+': '+names+'.',a:{go:'plan',label:'Review plan'}})}
+      add('plan-over-'+b,'warn','alert',BN[b]+' plan is '+m0(over)+' over its share','Trim or move something to your wishlist. Biggest '+BN[b].toLowerCase()+': '+names+'.',{go:'plan',label:'Review plan'})}
   });
-  if(c.planOver)out.push({tone:'bad',ic:'alert',t:'Your plan adds up to more than you have',b:'Planned '+m0(c.plannedTotal)+' against '+m0(c.income)+'. Move the least important items to your wishlist until it fits.',a:{go:'plan',label:'Fix plan'}});
-  if(c.planned.savings<c.targets.savings-0.5&&!c.planOver)out.push({tone:'warn',ic:'up',t:'Savings plan is below your target',b:'You plan to save '+m0(c.planned.savings)+' and your method suggests '+m0(c.targets.savings)+'. Add '+m0(c.targets.savings-c.planned.savings)+' to a savings or investment line.',a:{go:'plan',label:'Add savings'}});
+  if(c.planOver)add('plan-over-total','bad','alert','Your plan adds up to more than you have','Planned '+m0(c.plannedTotal)+' against '+m0(c.income)+'. Move the least important items to your wishlist until it fits.',{go:'plan',label:'Fix plan'});
+  if(c.planned.savings<c.targets.savings-0.5&&!c.planOver)add('savings-plan-low','warn','up','Savings plan is below your target','You plan to save '+m0(c.planned.savings)+' and your method suggests '+m0(c.targets.savings)+'. Add '+m0(c.targets.savings-c.planned.savings)+' to a savings or investment line.',{go:'plan',label:'Add savings'});
   if(c.n>0){
-    if(c.aboveMeans)out.push({tone:'bad',ic:'alert',t:'You are spending more than you earn',b:'Needs and wants add up to '+m0(c.living)+' against '+m0(c.income)+'. Stop wants spending for the rest of the month and check what can wait.',a:{go:'spend',label:'See spending'}});
+    if(c.aboveMeans)add('above-means','bad','alert','You are spending more than you earn','Needs and wants add up to '+m0(c.living)+' against '+m0(c.income)+'. Stop wants spending for the rest of the month and check what can wait.',{go:'spend',label:'See spending'});
     ['wants','needs'].forEach(function(b){
       var T=c.targets[b],sp=c.spent[b];
-      if(c.lv[b]==='bad'&&!c.aboveMeans)out.push({tone:'bad',ic:'alert',t:BNm[b]+' are over by '+m0(sp-T),b:b==='wants'?'Pause wants until next month. Anything urgent can come out of your buffer, not savings.':'Compare prices in BasketZ before the next shop and drop extras from your list.',a:{go:'spend',label:'See spending'}});
-      else if(c.lv[b]==='warn'&&c.spent[b]>0&&T>0)out.push({tone:'warn',ic:'alert',t:BNm[b]+' are at '+Math.round(sp/T*100)+'% of their share',b:(c.p<1?Math.round(c.p*100)+'% of the month has passed. ':'')+'Slow down here. '+m0(Math.max(0,T-sp))+' is left.',a:{go:'spend',label:'See spending'}});
+      if(c.lv[b]==='bad'&&!c.aboveMeans)add('over-'+b,'bad','alert',BN[b]+' are over by '+m0(sp-T),b==='wants'?'Pause wants until next month. Anything urgent can come out of your buffer, not savings.':'Compare prices in BasketZ before the next shop and drop extras from your list.',{go:'spend',label:'See spending'});
+      else if(c.lv[b]==='warn'&&sp>0&&T>0)add('warn-'+b,'warn','alert',BN[b]+' are at '+Math.round(sp/T*100)+'% of their share',(c.p<1?Math.round(c.p*100)+'% of the month has passed. ':'')+'Slow down here. '+m0(Math.max(0,T-sp))+' is left.',{go:'spend',label:'See spending'});
     });
-    if(c.unplanned>S.income*0.1)out.push({tone:'warn',ic:'alert',t:m0(c.unplanned)+' was spent outside your plan',b:'If it will happen again, add it to your plan so it stops being a surprise.',a:{go:'plan',label:'Add to plan'}});
-    if(c.lv.savings==='warn')out.push({tone:'warn',ic:'up',t:'Savings are behind',b:'You have saved '+m0(c.spent.savings)+' of '+m0(c.targets.savings)+'. Move the rest across first, then spend what is left.',a:{go:'add-sav',label:'Log a saving'}});
+    if(c.unplanned>c.income*0.1&&c.unplannedTop){var u=c.unplannedTop;
+      add('unplanned','warn','alert',m0(c.unplanned)+' was spent outside your plan','Biggest: '+(u.name||BN[u.bucket])+' ('+m0(u.amount)+'). If it will happen again, add it to your plan so it stops being a surprise.',{go:'plan-from',id:u.id,label:'Add '+(u.name||'it')+' to plan'})}
+    if(c.lv.savings==='warn')add('savings-behind','warn','up','Savings are behind','You have saved '+m0(c.spent.savings)+' of '+m0(c.targets.savings)+'. Move the rest across first, then spend what is left.',{go:'add-sav',label:'Log a saving'});
   }
-  if(!out.length){
-    var good=[];
-    if(c.savedHit)good.push({tone:'good',ic:'spark',t:'Savings target reached',b:'You have saved '+m0(c.spent.savings)+' this month. That is the full '+S.split.savings+'% you aimed for.'});
-    if(c.n>0)good.push({tone:'good',ic:'check',t:'Spending is on track',b:'Needs and wants are inside their share and '+m0(Math.max(0,c.safe))+' is still safe to spend.'});
-    else good.push({tone:'good',ic:'check',t:'Your plan fits your budget',b:'Every bucket is inside its share. Log what you spend and BudgetZ will keep watch.',a:{go:'add',label:'Log spending'}});
-    return {tone:'good',list:good};
+  var actionable=out.length>0;
+  if(c.extra>0&&!out.some(function(o){return o.tone==='bad'}))add('extra-money','good','up','You added '+m0(c.extra)+' this month','Your budget is now '+m0(c.income)+'. Needs get '+m0(c.targets.needs)+', wants '+m0(c.targets.wants)+' and savings '+m0(c.targets.savings)+'.');
+  if(!actionable){
+    if(c.savedHit)add('good-saved','good','spark','Savings target reached','You have saved '+m0(c.spent.savings)+' this month. That is the full '+S.split.savings+'% you aimed for.');
+    if(c.n>0)add('good-track','good','check','Spending is on track','Needs and wants are inside their share and '+m0(Math.max(0,c.safe))+' is still safe to spend.');
+    else add('good-ready','good','check','Your plan fits your budget','Every bucket is inside its share. Log what you spend and BudgetZ will keep watch.',{go:'add',label:'Log spending'});
+    return {tone:'good',list:out};
   }
-  return {tone:out.some(function(o){return o.tone==='bad'})?'bad':'warn',list:out.slice(0,3)};
+  return {tone:out.some(function(o){return o.tone==='bad'})?'bad':'warn',list:out.slice(0,4)};
+}
+/* Suggestions are rebuilt from your numbers every time, so a fixed problem disappears by itself.
+   Each one keeps the time it first appeared; cleared ones go to a short log. */
+function fts(ts){var d=new Date(ts),t=pad2(d.getHours())+':'+pad2(d.getMinutes());return ymd(d)===TODAY?'today '+t:d.getDate()+' '+MONTHS[d.getMonth()].slice(0,3)+', '+t}
+function syncTips(list,m){
+  var now=Date.now(),cur={},changed=false;
+  list.forEach(function(t){var key=m+':'+t.k;cur[key]=1;
+    if(!S.tips[key]){S.tips[key]={t:now,title:t.t,tone:t.tone};changed=true}
+    else if(S.tips[key].title!==t.t){S.tips[key].title=t.t;changed=true}});
+  Object.keys(S.tips).forEach(function(key){
+    if(key.indexOf(m+':')!==0||cur[key])return;
+    var v=S.tips[key]; if(v.tone!=='good')S.tipLog.unshift({k:key,t:v.t,r:now,title:v.title});
+    delete S.tips[key];changed=true});
+  Object.keys(S.dismissed).forEach(function(key){if(key.indexOf(m+':')===0&&!cur[key]){delete S.dismissed[key];changed=true}});
+  if(S.tipLog.length>10){S.tipLog.length=10;changed=true}
+  if(changed)save();
 }
 function milestones(c){
   var any=S.txns.some(function(t){return t.bucket==='savings'});
@@ -437,12 +482,12 @@ function render(){
   var app=$('#app'); if(!app)return;
   var y=window.scrollY, c=calc(ui.month);
   var navs=[['home','Home','home'],['plan','Plan','plan'],['spend','Spending','spend'],['settings','Settings','gear']];
-  var nav=navs.map(function(n){return '<button type="button" data-act="tab" data-v="'+n[0]+'"'+(ui.tab===n[0]?' aria-current="page"':'')+'>'+ic(n[2])+'<span>'+n[1]+'</span></button>'}).join('');
-  var showMonth=ui.tab!=='settings';
-  var body=ui.tab==='home'?viewHome(c):ui.tab==='plan'?viewPlan(c):ui.tab==='spend'?viewSpend(c):viewSettings(c);
+  var nav=navs.map(function(n){return '<button type="button" data-act="tab" data-v="'+n[0]+'"'+((ui.tab===n[0]||(ui.tab==='statement'&&n[0]==='spend'))?' aria-current="page"':'')+'>'+ic(n[2])+'<span>'+n[1]+'</span></button>'}).join('');
+  var showMonth=ui.tab!=='settings'&&ui.tab!=='statement';
+  var body=ui.tab==='home'?viewHome(c):ui.tab==='plan'?viewPlan(c):ui.tab==='spend'?viewSpend(c):ui.tab==='statement'?viewStatement(c):viewSettings(c);
   app.innerHTML=
    '<div class="shell"><aside class="side"><div class="brand"><span class="logo">Z</span>BudgetZ</div><nav aria-label="Main">'+nav+'</nav>'+
-   '<button class="btn primary" type="button" data-act="add">'+ic('plus')+'Log spending</button></aside>'+
+   '<button class="btn primary" type="button" data-act="add">'+ic('plus')+'Log spending</button><button class="btn" type="button" data-act="add-money">'+ic('plus')+'Add money</button></aside>'+
    '<div style="min-width:0"><header class="top"><div class="brand"><span class="logo">Z</span>BudgetZ</div><span class="spacer"></span>'+
    (showMonth?'<div class="month"><button type="button" data-act="mprev" aria-label="Previous month">'+ic('left')+'</button><span>'+mlabel(ui.month)+'</span><button type="button" data-act="mnext" aria-label="Next month">'+ic('right')+'</button></div>':'')+
    '<span class="spacer"></span><button class="iconbtn" type="button" data-act="hide" aria-label="'+(S.hide?'Show amounts':'Hide amounts')+'" title="'+(S.hide?'Show amounts':'Hide amounts')+'">'+ic(S.hide?'eyeoff':'eye')+'</button>'+
@@ -466,12 +511,17 @@ function viewHome(c){
   else if(c.n===0){headline=c.planOver?'Plan is '+m0(c.plannedTotal-c.income)+' too high':'Plan fits your budget';sub=c.planOver?'Move something to the wishlist.':'Nothing logged yet for '+mlabel(c.m)+'.';pl=pill(c.planOver?'bad':'good',c.planOver?'Over plan':'Ready')}
   else {headline=c.aboveMeans?'Above your means':c.level==='bad'?'Over budget':c.level==='warn'?'Watch this month':'On track';sub='';pl=pill(lvCls(c.level),headline)}
   var big=c.safe>=0?m0(c.safe):'-'+m0(-c.safe).replace('-','');
-  h+='<section class="card hero"><div class="row"><div><div class="lbl">Safe to spend in '+MONTHS[+c.m.split('-')[1]-1]+'</div></div>'+pl+'</div>'+
+  h+='<section class="card hero"><div class="row"><div><div class="lbl">Safe to spend in '+MONTHS[+c.m.split('-')[1]-1]+'</div></div><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+pl+'<button class="btn sm" type="button" data-act="add-money">'+ic('plus')+'Add money</button></span></div>'+
      '<div class="big num">'+(c.safe>=0?big:'Over by '+m0(-c.safe))+'</div>'+
-     '<p class="muted small">'+(c.income<=0?'Add your amount in Settings.':(c.perDay>0&&c.left>0?'About '+m0(c.perDay)+' a day for '+c.left+' more days. ':'')+'Needs and wants share '+m0(c.targets.needs+c.targets.wants)+' of '+m0(c.income)+', and '+m0(c.targets.savings)+' goes to savings.')+'</p></section>';
+     '<p class="muted small">'+(c.income<=0?'Add your amount in Settings.':(c.perDay>0&&c.left>0?'About '+m0(c.perDay)+' a day for '+c.left+' more days. ':'')+'Needs and wants share '+m0(c.targets.needs+c.targets.wants)+' of '+m0(c.income)+(c.extra>0?' (including '+m0(c.extra)+' you added)':'')+', and '+m0(c.targets.savings)+' goes to savings.')+'</p></section>';
   h+='<section class="grid3" aria-label="Where your money goes">'+BUCKETS.map(function(b){return bucketCard(b,c)}).join('')+'</section>';
-  h+='<section class="card coach"><div class="sec-h" style="margin:0"><h2>'+(cl.tone==='good'?'Nice work':'What to do next')+'</h2>'+(Assistant.ready?'<span class="tag">AI</span>':'')+'</div>'+
-     cl.list.map(function(t,i){return '<div class="tip '+t.tone+'"><span class="ico">'+ic(t.ic)+'</span><div><h3>'+esc(t.t)+'</h3><p>'+esc(t.b)+'</p>'+(t.a?'<button class="btn sm" type="button" data-act="go" data-v="'+t.a.go+'">'+esc(t.a.label)+'</button>':'')+'</div></div>'}).join('')+
+  syncTips(cl.list,c.m);
+  var vis=cl.list.filter(function(t){return !S.dismissed[c.m+':'+t.k]});
+  h+='<section class="card coach"><div class="sec-h" style="margin:0"><h2>'+(cl.tone==='good'?'Nice work':'What to do next')+'</h2><span class="muted small">'+(Assistant.ready?'AI · ':'')+'Checked '+fts(Date.now())+'</span></div>'+
+     (vis.length?vis.map(function(t){var key=c.m+':'+t.k,sd=S.tips[key];return '<div class="tip '+t.tone+'"><span class="ico">'+ic(t.ic)+'</span><div><h3>'+esc(t.t)+'</h3><p>'+esc(t.b)+'</p>'+
+       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">'+(t.a?'<button class="btn sm" type="button" data-act="go" data-v="'+t.a.go+'"'+(t.a.id?' data-id="'+esc(t.a.id)+'"':'')+'>'+esc(t.a.label)+'</button>':'')+
+       '<button class="link" type="button" data-act="dismiss-tip" data-key="'+esc(key)+'">Dismiss</button><span class="small muted">Suggested '+(sd?fts(sd.t):'just now')+'</span></div></div></div>'}).join(''):'<div class="empty" style="padding:8px">All suggestions dismissed. New ones appear when something changes.</div>')+
+     (S.tipLog.length?'<details><summary class="small muted" style="cursor:pointer">Cleared suggestions ('+S.tipLog.length+')</summary><div class="list" style="margin-top:6px">'+S.tipLog.map(function(l){return '<div class="rowi"><span class="nm small">'+esc(l.title)+'</span><span class="sub" style="grid-column:1/-1">Suggested '+fts(l.t)+' · cleared '+fts(l.r)+'</span></div>'}).join('')+'</div></details>':'')+
      '</section>';
   var goals=S.items.filter(function(i){return i.bucket==='savings'&&!i.later&&i.target>0});
   if(goals.length)h+='<section class="card"><div class="sec-h"><h2>Savings goals</h2></div><div class="list">'+goals.map(function(g){var s=savedAll(g.id),p=Math.min(100,s/g.target*100);
@@ -563,20 +613,27 @@ function wishRow(i,c){
     '<div style="grid-column:1/-1">'+pill(fits?'good':'warn',fitTxt)+'</div></div>';
 }
 
+function moneyRow(x){
+  var al=x.alloc==='split'?'shared by your method':'all to '+BN[x.alloc];
+  return '<div class="rowi"><button class="edit" type="button" data-act="edit-money" data-id="'+x.id+'"><span class="nm"><span class="dot" style="background:var(--ok)"></span>'+esc(x.note||'Money received')+'</span></button>'+
+   '<span class="am num" style="color:var(--ok)">+'+m0(x.amount)+'</span><span class="sub">'+fdate(x.date)+' · Money added · '+al+'</span></div>';
+}
 function viewSpend(c){
-  var f=ui.tfilter, list=S.txns.filter(function(t){return inMonth(t,ui.month)&&(f==='all'||t.bucket===f)}).sort(function(a,z){return z.date<a.date?-1:z.date>a.date?1:0});
-  var total=0;list.forEach(function(t){total+=t.amount});
+  var f=ui.tfilter,byDate=function(a,z){return z.date<a.date?-1:z.date>a.date?1:0};
+  var tx=S.txns.filter(function(t){return inMonth(t,ui.month)&&(f==='all'||t.bucket===f)});
+  var mi=S.extra.filter(function(x){return x.date.slice(0,7)===ui.month&&(f==='all'||f==='in')});
+  var list=tx.map(function(t){return {date:t.date,row:txnRow(t)}}).concat(mi.map(function(x){return {date:x.date,row:moneyRow(x)}})).sort(byDate);
+  var spent=0,saved=0,got=0;tx.forEach(function(t){if(t.bucket==='savings')saved+=t.amount;else spent+=t.amount});mi.forEach(function(x){got+=x.amount});
+  var big=f==='in'?got:f==='savings'?saved:spent, lab=f==='in'?'received':f==='savings'?'saved':'spent';
   var h='<section class="card"><div class="sec-h" style="flex-wrap:wrap"><h2>'+mlabel(ui.month)+'</h2><div class="chips">'+
-    [['all','All'],['needs','Needs'],['wants','Wants'],['savings','Savings']].map(function(x){return '<button class="chip" type="button" data-act="tf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div></div>'+
-    '<div class="disp num" style="font-size:28px;font-weight:700">'+m0(total)+' <span class="muted" style="font-size:14px;font-family:var(--font);font-weight:600">'+(f==='savings'?'saved':f==='all'?'in total':'spent')+' · '+list.length+' entr'+(list.length===1?'y':'ies')+'</span></div></section>';
+    [['all','All'],['needs','Needs'],['wants','Wants'],['savings','Savings'],['in','Money in']].map(function(x){return '<button class="chip" type="button" data-act="tf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div></div>'+
+    '<div class="disp num" style="font-size:28px;font-weight:700">'+m0(big)+' <span class="muted" style="font-size:14px;font-family:var(--font);font-weight:600">'+lab+' · '+list.length+' entr'+(list.length===1?'y':'ies')+'</span></div>'+
+    (f==='all'&&(saved>0||got>0)?'<p class="muted small" style="margin-top:4px">'+(saved>0?m0(saved)+' saved':'')+(saved>0&&got>0?' · ':'')+(got>0?m0(got)+' added to your budget':'')+'</p>':'')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" type="button" data-act="add-money">'+ic('plus')+'Add money</button><button class="btn sm" type="button" data-act="tab" data-v="statement">'+ic('spend')+'Statement</button></div></section>';
   if(!list.length)h+='<section class="card"><div class="empty">Nothing here yet.<br><br><button class="btn primary" type="button" data-act="add">'+ic('plus')+'Log spending</button></div></section>';
-  else{
-    var groups={};list.forEach(function(t){(groups[t.date]=groups[t.date]||[]).push(t)});
-    h+='<section class="card"><div class="list">'+Object.keys(groups).sort().reverse().map(function(d){return groups[d].map(txnRow).join('')}).join('')+'</div></section>';
-  }
+  else h+='<section class="card"><div class="list">'+list.map(function(x){return x.row}).join('')+'</div></section>';
   return h;
 }
-
 function viewSettings(c){
   var techs=[['50-30-20','Balanced',50,30,20],['60-20-20','Steady',60,20,20],['70-10-20','Tight month',70,10,20],['40-30-30','Fast saver',40,30,30]];
   var cur=S.tech, h='';
@@ -596,7 +653,7 @@ function viewSettings(c){
     '<p class="muted small" style="margin-top:12px">'+(APP?'Your budget is saved on this phone only. This app has no internet access, so nothing leaves your phone unless you share it. Use Share backup to keep a copy.':backupOn?'Your budget is saved on this device and in a private copy tied to your account, so it follows you to your phone and PC. No one else can open it.':'Your budget is saved on this device. Open BudgetZ signed in to Claude to keep a private copy that follows you across phone and PC.')+' The PIN locks the screen. It does not encrypt your data.</p></section>';
   h+='<section class="card"><div class="sec-h"><h2>BasketZ</h2></div><p class="muted" style="margin-bottom:12px">'+(APP?'<b>Into BudgetZ:</b> in BasketZ open Share, tap Send basket to BudgetZ, then Share and pick BudgetZ from the list. You see a preview before anything is added.':'<b>Into BudgetZ:</b> in BasketZ open Share, then Send basket to BudgetZ, and paste the message here. You can also paste a normal BasketZ price message.')+'<br><b>Into BasketZ:</b> send your groceries budget so BasketZ can show if your cheapest basket fits it.</p>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="import">'+ic('basket')+'Import from BasketZ</button><button class="btn primary" type="button" data-act="to-basketz">Send budget to BasketZ</button><button class="btn" type="button" data-act="groceries">Copy grocery list</button></div></section>';
-  h+='<section class="card"><div class="sec-h"><h2>Your data</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="exp-json">'+(APP?'Share backup':'Download backup')+'</button><button class="btn" type="button" data-act="exp-csv">'+(APP?'Share spending (CSV)':'Download spending (CSV)')+'</button><button class="btn" type="button" data-act="restore">Restore backup</button></div>'+
+  h+='<section class="card"><div class="sec-h"><h2>Your data</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="exp-json">'+(APP?'Share backup':'Download backup')+'</button><button class="btn" type="button" data-act="exp-csv">'+(APP?'Share spending (CSV)':'Download spending (CSV)')+'</button><button class="btn" type="button" data-act="restore">Restore backup</button><button class="btn" type="button" data-act="tab" data-v="statement">Statements and history</button></div><p class="muted small" style="margin-top:10px">Backups hold your plan, spending, money added and the list of archives. Archive files stay on this device, so use Share on an archive to keep a copy elsewhere.</p>'+
     '<div style="margin-top:14px"><button class="btn danger" type="button" data-act="erase">'+ic('trash')+'Erase everything</button></div></section>';
   h+='<section class="card flat"><div class="sec-h"><h2>Coming next: AI helper</h2><span class="tag">Soon</span></div><p class="muted">Type or say "chicken 190" and BudgetZ will file it under the right bucket. Later, an AI helper will read receipts, spot patterns and suggest changes. The quick entry box on the Log spending form is already built to hand its text to it.</p></section>';
   return h;
@@ -614,6 +671,7 @@ function renderSheet(){
   else if(s.kind==='import')body=importSheet(s);
   else if(s.kind==='text')body=textSheet(s);
   else if(s.kind==='restore')body=restoreSheet(s);
+  else if(s.kind==='money')body=moneySheet(s);
   else if(s.kind==='confirm')body='<h2>'+esc(s.title)+'<button class="iconbtn" type="button" data-act="close" aria-label="Close">'+ic('x')+'</button></h2><p class="muted" style="margin-bottom:16px">'+esc(s.body)+'</p><div class="foot"><button class="btn" type="button" data-act="close">Cancel</button><div class="r"><button class="btn danger" type="button" data-act="'+s.ok+'" data-id="'+esc(s.id||'')+'">'+esc(s.label)+'</button></div></div>';
   root.innerHTML='<div class="sheetwrap"><div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true">'+body+'</div></div>';
   var f=$('input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea',root); if(f&&s.kind!=='confirm')try{f.focus({preventScroll:true})}catch(e){}
@@ -659,9 +717,20 @@ function txnSheet(s){
    '<div class="field"><label for="t-name">What for</label><input class="in" id="t-name" name="name" maxlength="60" list="itemNames" value="'+esc(t.name||'')+'" placeholder="e.g. Chicken"><datalist id="itemNames">'+S.items.filter(function(i){return !i.later}).map(function(i){return '<option value="'+esc(i.name)+'">'}).join('')+'</datalist></div>'+
    '<div class="field"><span class="lbl">Type</span>'+radios('bucket',b)+'</div>'+
    '<div class="field"><label for="t-item">Part of plan item</label><select class="in" id="t-item" name="itemId"><option value="">Not in my plan</option>'+S.items.filter(function(i){return !i.later}).map(function(i){return '<option value="'+i.id+'"'+(t.itemId===i.id?' selected':'')+'>'+esc(i.name)+' ('+BN[i.bucket]+')</option>'}).join('')+'</select></div>'+
+   (isNew?'<label class="check"><input type="checkbox" name="repeat" id="t-rep"> This repeats, add it to my plan</label><div class="field" id="t-rf" hidden><label for="t-fr">How often</label><select class="in" id="t-fr" name="rfreq"><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="yearly">Yearly</option></select></div>':'')+
    '<div class="foot">'+(isNew?'<span></span>':'<button class="btn danger" type="button" data-act="del-txn" data-id="'+t.id+'">Delete</button>')+'<div class="r"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>';
 }
 function defaultDate(){if(ui.month===CUR)return TODAY;return ui.month+'-01'}
+function moneySheet(s){
+  var x=s.entry||{},isNew=!x.id;
+  return '<h2>'+(isNew?'Add money':'Edit money')+'<button class="iconbtn" type="button" data-act="close" aria-label="Close">'+ic('x')+'</button></h2>'+
+   '<form data-form="money" data-id="'+esc(x.id||'')+'"><p class="muted" style="margin-bottom:14px">Money you received on top of your budget amount. BudgetZ raises this month\'s budget and shares it out for you.</p>'+
+   '<div class="two"><div class="field"><label for="m-amt">Amount</label><input class="in num" id="m-amt" name="amount" inputmode="decimal" required value="'+(x.amount||'')+'" placeholder="0"></div>'+
+   '<div class="field"><label for="m-date">Date received</label><input class="in" id="m-date" name="date" type="date" required value="'+(x.date||defaultDate())+'"></div></div>'+
+   '<div class="field"><label for="m-note">Where from <span style="text-transform:none;font-weight:600">(optional)</span></label><input class="in" id="m-note" name="note" maxlength="60" value="'+esc(x.note||'')+'" placeholder="e.g. Freelance job"></div>'+
+   '<div class="field"><label for="m-al">Use it for</label><select class="in" id="m-al" name="alloc"><option value="split"'+((x.alloc||'split')==='split'?' selected':'')+'>Share by my method ('+S.split.needs+'/'+S.split.wants+'/'+S.split.savings+')</option>'+BUCKETS.map(function(b){return '<option value="'+b+'"'+(x.alloc===b?' selected':'')+'>All to '+BN[b]+'</option>'}).join('')+'</select></div>'+
+   '<div class="foot">'+(isNew?'<span></span>':'<button class="btn danger" type="button" data-act="del-money" data-id="'+x.id+'">Delete</button>')+'<div class="r"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="submit">Save</button></div></div></form>';
+}
 function restoreSheet(s){
   return '<h2>Restore backup<button class="iconbtn" type="button" data-act="close" aria-label="Close">'+ic('x')+'</button></h2><form data-form="restore"><div class="field"><label for="rs-t">Paste your backup text</label><textarea class="in" id="rs-t" name="text" rows="6" placeholder="Paste the whole backup here"></textarea>'+(APP?'<button class="btn sm" type="button" data-act="paste-rs" style="justify-self:start">Paste from clipboard</button>':'')+'</div>'+
    '<div class="field"><label for="rs-f">Or choose a backup file</label><input class="in" id="rs-f" type="file" accept=".json,application/json,text/plain"></div>'+(s.err?'<div class="hint bad" role="alert">'+esc(s.err)+'</div>':'')+
@@ -743,6 +812,131 @@ async function pinKey(k){
   }
 }
 
+/* ------------------------------------------------------------------ history: archives and statements */
+var HISTORY_LIMIT=1500,KEEP_MONTHS=6,archiving=false;
+function toB64(u){var s2='',i,ch=0x8000;for(i=0;i<u.length;i+=ch)s2+=String.fromCharCode.apply(null,u.subarray(i,i+ch));return btoa(s2)}
+function fromB64(b){var bin=atob(b),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+async function packStr(str){
+  try{if(window.CompressionStream){var cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(str));w.close();
+    var buf=await new Response(cs.readable).arrayBuffer();return {b64:toB64(new Uint8Array(buf)),enc:'gzip'}}}catch(e){}
+  return {b64:toB64(new TextEncoder().encode(str)),enc:'raw'};
+}
+async function unpackStr(b64,enc){
+  var u=fromB64(b64);
+  if(enc==='gzip'){var ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer())}
+  return new TextDecoder().decode(u);
+}
+async function hashOf(str){try{return await sha(str)}catch(e){return ''}}
+function idb(){return new Promise(function(res,rej){try{var r=indexedDB.open('budgetz-history',1);r.onupgradeneeded=function(){r.result.createObjectStore('b')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}}catch(e){rej(e)}})}
+async function blobPut(id,val){
+  try{var db=await idb();await new Promise(function(res,rej){var t=db.transaction('b','readwrite');t.objectStore('b').put(val,id);t.oncomplete=res;t.onerror=function(){rej(t.error)}});return true}
+  catch(e){try{localStorage.setItem('budgetz.blob.'+id,val);return true}catch(e2){return false}}
+}
+async function blobGet(id){
+  try{var db=await idb();var v=await new Promise(function(res,rej){var r=db.transaction('b').objectStore('b').get(id);r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}});if(v)return v}catch(e){}
+  try{return localStorage.getItem('budgetz.blob.'+id)}catch(e){return null}
+}
+async function blobDel(id){try{var db=await idb();await new Promise(function(res){var t=db.transaction('b','readwrite');t.objectStore('b').delete(id);t.oncomplete=res;t.onerror=res})}catch(e){}try{localStorage.removeItem('budgetz.blob.'+id)}catch(e){}}
+function dateOk(v){return /^\d{4}-\d{2}-\d{2}$/.test(v||'')}
+async function loadArchive(a){
+  var b=await blobGet(a.id);if(!b)return {err:'The archive file is not on this device. Restore it from a copy.'};
+  var txt;try{txt=await unpackStr(b,a.enc)}catch(e){return {err:'The archive could not be opened.'}}
+  var h=await hashOf(txt);if(a.sha&&h&&h!==a.sha)return {err:'The archive no longer matches its fingerprint. It may have been changed.'};
+  try{return {payload:JSON.parse(txt),verified:!!h}}catch(e){return {err:'The archive is damaged.'}}
+}
+/* When live history passes the limit, whole older months are compressed into an archive stored separately on the device.
+   Each archive records a fingerprint (SHA-256) and links to the one before it, so later changes can be detected. */
+async function maybeArchive(keepMonths,force){
+  if(archiving)return {n:0};
+  var keep=keepMonths==null?KEEP_MONTHS:keepMonths;
+  if(!force&&S.txns.length+S.extra.length<=HISTORY_LIMIT)return {n:0};
+  archiving=true;
+  try{
+    var cut=addMonth(CUR,-keep),old=function(x){return x.date.slice(0,7)<cut};
+    var tx=S.txns.filter(old),ex=S.extra.filter(old);if(!tx.length&&!ex.length)return {n:0};
+    var payload=JSON.stringify({v:1,txns:tx,extra:ex}),h=await hashOf(payload),pk=await packStr(payload),id=uid();
+    if(!(await blobPut(id,pk.b64)))return {n:0,err:'No room to store the archive.'};
+    var back=await blobGet(id),chk=back?await unpackStr(back,pk.enc):'';
+    if(chk!==payload){await blobDel(id);return {n:0,err:'The archive could not be verified, so nothing was removed.'}}
+    var prev=S.archives.length?S.archives[S.archives.length-1].chain:'',chain=await hashOf(prev+h);
+    var dates=tx.map(function(t){return t.date}).concat(ex.map(function(x){return x.date})).sort();
+    S.archives.push({id:id,created:Date.now(),from:dates[0],to:dates[dates.length-1],txns:tx.length,extra:ex.length,bytes:pk.b64.length,enc:pk.enc,sha:h,prev:prev,chain:chain});
+    S.txns=S.txns.filter(function(x){return !old(x)});S.extra=S.extra.filter(function(x){return !old(x)});
+    save();render();toast('Older months were archived ('+(tx.length+ex.length)+' entries)');
+    return {n:tx.length+ex.length};
+  }finally{archiving=false}
+}
+function stRange(r){
+  if(r==='month')return [CUR+'-01',CUR+'-'+pad2(dim(CUR))];
+  if(r==='last'){var k=addMonth(CUR,-1);return [k+'-01',k+'-'+pad2(dim(k))]}
+  if(r==='3m'){var k2=addMonth(CUR,-2);return [k2+'-01',CUR+'-'+pad2(dim(CUR))]}
+  if(r==='year')return [NOW.getFullYear()+'-01-01',NOW.getFullYear()+'-12-31'];
+  if(r==='custom'){return [ui.stmt.from||'0000-01-01',ui.stmt.to||'9999-12-31']}
+  return ['0000-01-01','9999-12-31'];
+}
+function csvCell(v){v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+async function buildStatement(from,to,inclArch){
+  var rows=[],warns=[],arch=0,inR=function(d){return d>=from&&d<=to};
+  function addTx(t,src){rows.push({date:t.date,kind:t.bucket==='savings'?'save':'out',name:t.name||BN[t.bucket],bucket:t.bucket,amount:num(t.amount),src:src})}
+  function addIn(x,src){rows.push({date:x.date,kind:'in',name:x.note||'Money received',bucket:x.alloc==='split'?'split':x.alloc,amount:num(x.amount),src:src})}
+  S.txns.forEach(function(t){if(inR(t.date))addTx(t,'this device')});
+  S.extra.forEach(function(x){if(inR(x.date))addIn(x,'this device')});
+  if(inclArch)for(var i=0;i<S.archives.length;i++){
+    var a=S.archives[i];if(a.to<from||a.from>to)continue;
+    var r=await loadArchive(a);if(r.err){warns.push('Archive '+a.from+' to '+a.to+': '+r.err);continue}
+    arch++;
+    (r.payload.txns||[]).forEach(function(t){if(t&&dateOk(t.date)&&BUCKETS.indexOf(t.bucket)>=0&&inR(t.date))addTx(t,'archive')});
+    (r.payload.extra||[]).forEach(function(x){if(x&&dateOk(x.date)&&inR(x.date))addIn(x,'archive')});
+  }
+  rows.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+  var months={},tot={inn:0,needs:0,wants:0,savings:0};
+  rows.forEach(function(r){var k=r.date.slice(0,7),m=months[k]=months[k]||{inn:0,needs:0,wants:0,savings:0};
+    if(r.kind==='in'){m.inn+=r.amount;tot.inn+=r.amount}else{m[r.bucket]+=r.amount;tot[r.bucket]+=r.amount}});
+  var first=rows.length?rows[0].date:from,last=rows.length?rows[rows.length-1].date:to;
+  var csv='Date,Type,Description,Bucket,Money out,Saved,Money in,Source\n'+rows.map(function(r){
+    return [r.date,r.kind==='in'?'Money in':r.kind==='save'?'Saved':'Spent',r.name,r.bucket==='split'?'Shared':BN[r.bucket],r.kind==='out'?r.amount:'',r.kind==='save'?r.amount:'',r.kind==='in'?r.amount:'',r.src].map(csvCell).join(',')}).join('\n');
+  var h=await hashOf(csv),now=new Date(),id='BZ-'+now.getFullYear()+pad2(now.getMonth()+1)+pad2(now.getDate())+'-'+(h?h.slice(0,8):'unsigned');
+  var keys=Object.keys(months).sort(),P=function(n){return S.currency+r2(n)};
+  var text='BUDGETZ STATEMENT\nStatement ID: '+id+'\nCreated: '+fts(now.getTime())+'\nPeriod: '+first+' to '+last+' ('+rows.length+' entries'+(arch?', includes '+arch+' archive'+(arch>1?'s':''):'')+')\n\n'+
+    'SUMMARY\nMoney added: '+P(tot.inn)+'\nSpent on needs: '+P(tot.needs)+'\nSpent on wants: '+P(tot.wants)+'\nSaved: '+P(tot.savings)+'\n\nBY MONTH\n'+
+    keys.map(function(k){var m=months[k];return k+'  added '+P(m.inn)+'  needs '+P(m.needs)+'  wants '+P(m.wants)+'  saved '+P(m.savings)}).join('\n')+'\n\nENTRIES\n'+
+    rows.map(function(r){return r.date+'  '+(r.kind==='in'?'IN   +':r.kind==='save'?'SAVE ':'OUT  ')+P(r.amount)+'  '+r.name+(r.bucket&&r.bucket!=='split'?' ['+BN[r.bucket]+']':'')}).join('\n')+
+    '\n\nFingerprint (SHA-256 of the entries): '+(h||'not available in this browser')+'\n';
+  return {id:id,created:now.getTime(),from:first,to:last,rows:rows,months:months,keys:keys,tot:tot,csv:csv,text:text,sha:h,warns:warns,arch:arch};
+}
+async function runStatement(){
+  var st=ui.stmt;st.busy=true;st.res=null;render();
+  var r=stRange(st.range);
+  try{st.res=await buildStatement(r[0],r[1],st.arch)}catch(e){st.res={err:'The statement could not be built.'}}
+  st.busy=false;if(ui.tab==='statement')render();
+}
+function viewStatement(c){
+  var st=ui.stmt,res=st.res,h='';
+  var rng=[['month','This month'],['last','Last month'],['3m','Last 3 months'],['year','This year'],['all','Everything'],['custom','Pick dates']];
+  h+='<section class="card"><div class="sec-h" style="flex-wrap:wrap"><h2>Statement</h2><button class="link" type="button" data-act="tab" data-v="spend">Back to spending</button></div>'+
+    '<p class="muted small" style="margin-bottom:12px">Everything you logged: spending, savings and money added, as far back as BudgetZ holds it.</p>'+
+    '<div class="chips">'+rng.map(function(x){return '<button class="chip" type="button" data-act="st-range" data-v="'+x[0]+'" aria-pressed="'+(st.range===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
+    (st.range==='custom'?'<div class="two" style="margin-top:12px"><div class="field" style="margin:0"><label for="st-from">From</label><input class="in" id="st-from" type="date" value="'+esc(st.from)+'"></div><div class="field" style="margin:0"><label for="st-to">To</label><input class="in" id="st-to" type="date" value="'+esc(st.to)+'"></div></div>':'')+
+    (S.archives.length?'<label class="check" style="margin:12px 0 0"><input type="checkbox" id="st-arch"'+(st.arch?' checked':'')+'> Include archived history ('+S.archives.length+')</label>':'')+'</section>';
+  if(st.busy)h+='<section class="card"><div class="empty">Building your statement…</div></section>';
+  else if(res&&res.err)h+='<section class="card"><div class="hint bad">'+esc(res.err)+'</div></section>';
+  else if(res){
+    h+='<section class="card"><div class="sec-h"><h2>'+esc(res.from)+' to '+esc(res.to)+'</h2><span class="muted small">'+res.rows.length+' entries</span></div>'+
+      '<div class="sum"><div><span class="muted small">Money added</span><b class="num">'+m0(res.tot.inn)+'</b></div><div><span class="muted small">Saved</span><b class="num">'+m0(res.tot.savings)+'</b></div><div><span class="muted small">Needs</span><b class="num">'+m0(res.tot.needs)+'</b></div><div><span class="muted small">Wants</span><b class="num">'+m0(res.tot.wants)+'</b></div></div>'+
+      res.warns.map(function(w){return '<div class="hint bad" role="alert">'+esc(w)+'</div>'}).join('')+
+      (res.keys.length?'<div class="scroll-x"><table class="tbl"><thead><tr><th>Month</th><th class="r">Added</th><th class="r">Needs</th><th class="r">Wants</th><th class="r">Saved</th></tr></thead><tbody>'+res.keys.map(function(k){var m=res.months[k];return '<tr><td>'+mlabel(k)+'</td><td class="r num">'+m0(m.inn)+'</td><td class="r num">'+m0(m.needs)+'</td><td class="r num">'+m0(m.wants)+'</td><td class="r num">'+m0(m.savings)+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">No entries in this period.</div>')+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" type="button" data-act="st-save">Save compressed copy</button><button class="btn" type="button" data-act="st-csv">'+(APP?'Share':'Download')+' CSV</button><button class="btn" type="button" data-act="st-text">View or copy as text</button></div>'+
+      '<p class="mono" style="margin-top:12px">Statement '+esc(res.id)+'<br>Fingerprint '+esc(res.sha||'not available')+'</p></section>';
+    if(res.rows.length)h+='<section class="card"><div class="sec-h"><h2>Entries</h2>'+(res.rows.length>200?'<span class="muted small">Newest 200 shown. The CSV has all.</span>':'')+'</div><div class="scroll-x"><table class="tbl"><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th></tr></thead><tbody>'+
+      res.rows.slice(-200).reverse().map(function(r){return '<tr><td>'+fdate(r.date)+'</td><td>'+esc(r.name)+'<br><span class="muted small">'+(r.kind==='in'?'Money in':r.kind==='save'?'Saved':'Spent')+(r.bucket&&r.bucket!=='split'?' · '+BN[r.bucket]:'')+(r.src==='archive'?' · archive':'')+'</span></td><td class="r num" style="'+(r.kind==='in'?'color:var(--ok)':'')+'">'+(r.kind==='in'?'+':'')+m0(r.amount)+'</td></tr>'}).join('')+'</tbody></table></div></section>';
+  }
+  var live=S.txns.length+S.extra.length;
+  h+='<section class="card"><div class="sec-h"><h2>History and archives</h2></div><p class="muted small" style="margin-bottom:10px">'+live.toLocaleString('en-US')+' entries are held live (limit '+HISTORY_LIMIT.toLocaleString('en-US')+'). When the limit is reached, older whole months are compressed into an archive that stays on this device and can be opened any time. Each archive has a fingerprint that shows if it was changed later. This can show tampering by accident or by someone else, but it cannot stop it.</p>'+
+    (S.archives.length?'<div class="list">'+S.archives.map(function(a){return '<div class="rowi"><span class="nm">'+esc(a.from)+' to '+esc(a.to)+'</span><span class="act"><button class="btn sm" type="button" data-act="arc-verify" data-id="'+a.id+'">Verify</button><button class="btn sm" type="button" data-act="arc-share" data-id="'+a.id+'">'+(APP?'Share':'Download')+'</button></span><span class="sub" style="grid-column:1/-1">'+(a.txns+a.extra)+' entries · '+Math.max(1,Math.round(a.bytes/1024))+' KB compressed · made '+fts(a.created)+'<br><span class="mono">'+esc((a.sha||'').slice(0,24))+'</span></span></div>'}).join('')+'</div>':'<div class="empty" style="padding:8px">No archives yet.</div>')+
+    '<div style="margin-top:10px"><button class="btn sm" type="button" data-act="arc-now">Archive months older than 12 months now</button></div></section>';
+  h+='<section class="card"><div class="sec-h"><h2>Saved statements</h2></div>'+(S.statements.length?'<div class="list">'+S.statements.slice().reverse().map(function(a){return '<div class="rowi"><span class="nm">'+esc(a.from)+' to '+esc(a.to)+'</span><span class="act"><button class="btn sm" type="button" data-act="st-open" data-id="'+a.id+'">Open</button><button class="btn sm" type="button" data-act="st-del" data-id="'+a.id+'">Delete</button></span><span class="sub" style="grid-column:1/-1">'+a.count+' entries · saved '+fts(a.created)+' · '+Math.max(1,Math.round(a.bytes/1024))+' KB compressed<br><span class="mono">'+esc(a.id)+'</span></span></div>'}).join('')+'</div>':'<div class="empty" style="padding:8px">Saved statements are kept compressed on this device so you can open them later.</div>')+'</section>';
+  return h;
+}
 /* ------------------------------------------------------------------ actions */
 function toast(t){var r=$('#toastRoot');r.innerHTML='<div class="toast" role="status">'+esc(t)+'</div>';clearTimeout(toast.t);toast.t=setTimeout(function(){r.innerHTML=''},2600)}
 function burst(){
@@ -760,7 +954,6 @@ function saveFile(name,data,type){
     }catch(e){if(e&&e.code==='declined')return;openSheet({kind:'text',title:'Copy your data',body:'The file could not be saved here. Copy this text and keep it somewhere safe.',text:data})}
   })();
 }
-function csvCell(v){v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function b64enc(str){var by=new TextEncoder().encode(str),bin='';for(var i=0;i<by.length;i++)bin+=String.fromCharCode(by[i]);return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function budgetMessage(){
   var rows=S.items.filter(function(i){return i.tag==='grocery'&&!i.later&&mEq(i,ui.month)>0});
@@ -779,8 +972,26 @@ document.addEventListener('click',function(e){
   var a=el.getAttribute('data-act'),v=el.getAttribute('data-v'),id=el.getAttribute('data-id');
   var item=function(){return S.items.filter(function(x){return x.id===id})[0]};
   switch(a){
-    case 'tab':ui.tab=v;render();window.scrollTo(0,0);break;
-    case 'go':if(v==='add')openSheet({kind:'txn',txn:{}});else if(v==='add-sav')openSheet({kind:'txn',txn:{bucket:'savings'}});else{ui.tab=v;render();window.scrollTo(0,0)}break;
+    case 'tab':ui.tab=v;render();window.scrollTo(0,0);if(v==='statement'&&!ui.stmt.res)runStatement();break;
+    case 'st-range':ui.stmt.range=v;if(v==='custom'){render()}else runStatement();break;
+    case 'st-csv':if(ui.stmt.res&&ui.stmt.res.csv)saveFile('budgetz-statement-'+ui.stmt.res.id+'.csv',ui.stmt.res.csv);break;
+    case 'st-text':if(ui.stmt.res&&ui.stmt.res.text)openSheet({kind:'text',title:'Statement',body:'Copy this or share it. The fingerprint at the bottom lets anyone check it was not edited.',text:ui.stmt.res.text});break;
+    case 'st-save':(async function(){var r=ui.stmt.res;if(!r||!r.rows)return;var pk=await packStr(JSON.stringify({meta:{id:r.id,from:r.from,to:r.to,count:r.rows.length,sha:r.sha,created:r.created},csv:r.csv,text:r.text})),bid=uid();
+      if(!(await blobPut(bid,pk.b64))){toast('No room to store the copy');return}
+      S.statements.push({id:r.id,created:Date.now(),from:r.from,to:r.to,count:r.rows.length,bytes:pk.b64.length,enc:pk.enc,sha:r.sha,blob:bid});save();render();toast('Compressed copy saved')})();break;
+    case 'st-open':(async function(){var a=S.statements.filter(function(x){return x.id===id})[0];if(!a)return;var b=await blobGet(a.blob);if(!b){toast('That copy is not on this device');return}
+      try{var d=JSON.parse(await unpackStr(b,a.enc)),ok=!a.sha||!(await hashOf(d.csv))||(await hashOf(d.csv))===a.sha;openSheet({kind:'text',title:'Saved statement',body:ok?'Opened from your saved copy. The fingerprint matches.':'Warning: this copy does not match its fingerprint. It may have been changed.',text:d.text})}catch(e){toast('That copy could not be opened')}})();break;
+    case 'st-del':openSheet({kind:'confirm',title:'Delete this saved statement?',body:'The compressed copy is removed from this device. Statements you shared elsewhere are not affected.',ok:'do-st-del',label:'Delete',id:id});break;
+    case 'do-st-del':(async function(){var a=S.statements.filter(function(x){return x.id===id})[0];if(a&&a.blob)await blobDel(a.blob);S.statements=S.statements.filter(function(x){return x.id!==id});save();closeSheet();render()})();break;
+    case 'arc-verify':(async function(){var a=S.archives.filter(function(x){return x.id===id})[0];if(!a)return;var r=await loadArchive(a);toast(r.err?r.err:'Verified: '+((r.payload.txns||[]).length+(r.payload.extra||[]).length)+' entries, fingerprint matches')})();break;
+    case 'arc-share':(async function(){var a=S.archives.filter(function(x){return x.id===id})[0];if(!a)return;var b=await blobGet(a.id);if(!b){toast('The archive file is not on this device');return}
+      saveFile('budgetz-archive-'+a.from+'-to-'+a.to+'.json',JSON.stringify({format:'budgetz-archive-v1',meta:a,b64:b}))})();break;
+    case 'arc-now':(async function(){var r=await maybeArchive(12,true);if(r.err)toast(r.err);else if(!r.n)toast('Nothing older than 12 months to archive')})();break;
+    case 'add-money':openSheet({kind:'money',entry:{}});break;
+    case 'edit-money':openSheet({kind:'money',entry:S.extra.filter(function(x){return x.id===id})[0]});break;
+    case 'del-money':S.extra=S.extra.filter(function(x){return x.id!==id});save();closeSheet();render();toast('Entry deleted');break;
+    case 'dismiss-tip':S.dismissed[el.getAttribute('data-key')]=1;save();render();break;
+    case 'go':if(v==='plan-from'){var tt=S.txns.filter(function(x){return x.id===id})[0];if(tt)openSheet({kind:'item',bucket:tt.bucket,item:{name:tt.name,amount:tt.amount,bucket:tt.bucket}});else{ui.tab='plan';render()}}else if(v==='add')openSheet({kind:'txn',txn:{}});else if(v==='add-sav')openSheet({kind:'txn',txn:{bucket:'savings'}});else{ui.tab=v;render();window.scrollTo(0,0)}break;
     case 'mprev':ui.month=addMonth(ui.month,-1);render();break;
     case 'mnext':ui.month=addMonth(ui.month,1);render();break;
     case 'hide':S.hide=!S.hide;save();render();break;
@@ -827,6 +1038,11 @@ document.addEventListener('change',function(e){
   if(t.id==='imp-f'&&t.files&&t.files[0]){var rd2=new FileReader();rd2.onload=function(){var ta=$('#imp-t');if(ta)ta.value=String(rd2.result).slice(0,200000)};rd2.readAsText(t.files[0].slice(0,300000));return}
   if(t.id==='imp-s'&&ui.sheet){ui.sheet.store=+t.value;renderSheet();return}
 });
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.id==='st-arch'){ui.stmt.arch=t.checked;runStatement()}
+  if(t.id==='st-from'||t.id==='st-to'){ui.stmt.from=$('#st-from')?$('#st-from').value:'';ui.stmt.to=$('#st-to')?$('#st-to').value:'';if(ui.stmt.from||ui.stmt.to)runStatement()}
+});
 document.addEventListener('input',function(e){
   var f=e.target.closest('form'); if(!f)return;
   if(f.getAttribute('data-form')==='item')itemHint();
@@ -840,6 +1056,7 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var f=e.target.closest('form'); if(!f||f.getAttribute('data-form')!=='txn')return;
+  if(e.target.name==='repeat'){var rf2=$('#t-rf',f);if(rf2)rf2.hidden=!e.target.checked}
   if(e.target.name==='itemId'&&e.target.value){var i=S.items.filter(function(x){return x.id===e.target.value})[0];if(i){var rb=$('input[name="bucket"][value="'+i.bucket+'"]',f);if(rb)rb.checked=true;var n=$('[name="name"]',f);if(n&&!n.value)n.value=i.name}}
 });
 document.addEventListener('submit',async function(e){
@@ -856,18 +1073,34 @@ document.addEventListener('submit',async function(e){
       target:Math.max(0,num(fd.get('target'))),note:String(fd.get('note')||'').slice(0,120),invest:!!fd.get('invest'),tag:fd.get('grocery')?'grocery':'',later:later};
     if(!o.name)return; if(o.invest)o.bucket='savings';
     var ex=S.items.filter(function(x){return x.id===id})[0];
+    var saved2=ex;
     if(ex){Object.assign(ex,o);if(o.freq==='once'&&!ex.month)ex.month=ui.month}
-    else S.items.push(Object.assign({id:uid(),month:o.freq==='once'?ui.month:''},o));
+    else{saved2=Object.assign({id:uid(),month:o.freq==='once'?ui.month:''},o);S.items.push(saved2)}
+    if(!later)S.txns.forEach(function(t){if(!t.itemId&&nk(t.name)===nk(saved2.name))t.itemId=saved2.id});
     S.sample=false;save();closeSheet();render();toast(later?'Added to wishlist':'Saved to your plan');return}
+  if(kind==='money'){
+    var mid=f.getAttribute('data-id'),ma=num(fd.get('amount'));if(!(ma>0)){toast('Enter an amount');return}
+    var mr={amount:r2(ma),date:String(fd.get('date')||defaultDate()),note:String(fd.get('note')||'').trim().slice(0,60),alloc:fd.get('alloc')||'split'};
+    var mx=S.extra.filter(function(x){return x.id===mid})[0];
+    if(mx)Object.assign(mx,mr);else{mr.id=uid();S.extra.push(mr)}
+    ui.month=mr.date.slice(0,7);save();closeSheet();render();toast('Added '+money(mr.amount,true)+' to '+MONTHS[+ui.month.split('-')[1]-1]);return}
   if(kind==='txn'){
     var tid=f.getAttribute('data-id'),amt=num(fd.get('amount')); if(!(amt>0)){toast('Enter an amount');return}
     var rec={amount:r2(amt),date:String(fd.get('date')||defaultDate()),name:String(fd.get('name')||'').trim().slice(0,60),bucket:fd.get('bucket')||'wants',itemId:String(fd.get('itemId')||'')};
+    if(!rec.itemId&&rec.name){var fm=findItem(rec.name);if(fm&&!fm.later)rec.itemId=fm.id}
+    if(fd.get('repeat')&&!rec.itemId&&rec.name){var rf=fd.get('rfreq');var ni={id:uid(),name:rec.name,bucket:rec.bucket,amount:rec.amount,freq:(rf==='weekly'||rf==='yearly')?rf:'monthly',month:'',later:false,tag:'',invest:false,target:0,due:0,note:''};S.items.push(ni);rec.itemId=ni.id}
     var tx=S.txns.filter(function(x){return x.id===tid})[0];
     if(tx)Object.assign(tx,rec);else{rec.id=uid();S.txns.push(rec)}
     var vm=rec.date.slice(0,7); if(vm!==ui.month)ui.month=vm;
     save();closeSheet();render();toast(rec.bucket==='savings'?'Saving logged':'Spending logged');return}
   if(kind==='restore'){
-    try{var d=JSON.parse(String(fd.get('text')||'').trim());if(!d||!Array.isArray(d.items)||!Array.isArray(d.txns))throw 0;
+    try{var d=JSON.parse(String(fd.get('text')||'').trim());
+      if(d&&d.format==='budgetz-archive-v1'&&d.meta&&typeof d.b64==='string'){var am=clean({archives:[d.meta]}).archives[0];if(!am)throw 0;
+        var txt=await unpackStr(d.b64,am.enc),hh=await hashOf(txt);if(am.sha&&hh&&hh!==am.sha){ui.sheet={kind:'restore',err:'This archive file does not match its fingerprint. It was changed or damaged, so it was not added.'};renderSheet();return}
+        if(!(await blobPut(am.id,d.b64))){ui.sheet={kind:'restore',err:'There is no room to store this archive on this device.'};renderSheet();return}
+        if(!S.archives.some(function(x){return x.id===am.id})){S.archives.push(am);S.archives.sort(function(a,b){return a.from<b.from?-1:1})}
+        save();closeSheet();render();toast('Archive added');return}
+      if(!d||!Array.isArray(d.items)||!Array.isArray(d.txns))throw 0;
       var kp=S.pin;S=clean(d);S.pin=kp;S.sample=false;save();closeSheet();render();toast('Backup restored')}
     catch(x){ui.sheet={kind:'restore',err:'That is not a BudgetZ backup. Copy the whole backup text and try again.'};renderSheet()}
     return}
@@ -894,5 +1127,4 @@ render();
 })();
 </script>
 
-</body>
-</html>
+</body></html>
