@@ -7,7 +7,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -17,9 +19,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainActivity extends Activity {
 
@@ -28,6 +37,7 @@ public class MainActivity extends Activity {
     private static final int MAX_SHARED_CHARS = 200000;
 
     private WebView web;
+    private Updater updater;
     private boolean pageReady = false;
     private static final int FILE_CHOOSER = 7001;
     private ValueCallback<Uri[]> filePicker = null;
@@ -78,12 +88,120 @@ public class MainActivity extends Activity {
             }
             return "";
         }
+
+        /** Version of the app and of the page it is showing. */
+        @JavascriptInterface
+        public String appInfo() {
+            try {
+                return updater.info().toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** Looks for a newer version. The answer arrives through window.bzUpdate. */
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        sendUpdate(updater.check());
+                    } catch (Exception e) {
+                        sendUpdateError("Could not check. Are you online?");
+                    }
+                }
+            }).start();
+        }
+
+        /** Downloads the newest version, checks it, then applies it (page) or opens the installer (app). */
+        @JavascriptInterface
+        public void applyUpdate() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Object[] r = updater.download();
+                        JSONObject o = updater.info();
+                        o.put("ok", true);
+                        o.put("done", r[0]);
+                        if ("apk".equals(r[0])) {
+                            if (!installApk((File) r[1])) {
+                                o.put("done", "permission");
+                            }
+                        }
+                        sendUpdate(o);
+                    } catch (Exception e) {
+                        sendUpdateError(e.getMessage() == null ? "The update failed" : e.getMessage());
+                    }
+                }
+            }).start();
+        }
+
+        /** Goes back to the page that came inside the installed app. */
+        @JavascriptInterface
+        public void useBundled() {
+            updater.useBundled();
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    web.loadUrl(START_URL);
+                }
+            });
+        }
+
+        /** Reloads the page, used after a page update was applied. */
+        @JavascriptInterface
+        public void reloadPage() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    web.loadUrl(START_URL);
+                }
+            });
+        }
+    }
+
+    private void sendUpdate(JSONObject o) {
+        final String js = "window.bzUpdate && window.bzUpdate(" + JSONObject.quote(o.toString()) + ");";
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) {
+                    web.evaluateJavascript(js, null);
+                }
+            }
+        });
+    }
+
+    private void sendUpdateError(String msg) {
+        try {
+            sendUpdate(new JSONObject().put("ok", false).put("error", msg));
+        } catch (Exception e) {
+            // nothing more to do
+        }
+    }
+
+    /** Opens Android's installer. Android asks the person once to allow installs from this app. */
+    private boolean installApk(File f) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            return false;
+        }
+        Uri u = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(u, "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        return true;
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        updater = new Updater(this);
         web = new WebView(this);
         setContentView(web);
 
@@ -125,7 +243,24 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                Uri u = request.getUrl();
+                // The page itself never reaches the internet. Anything that is not the bundled app is refused.
+                if (!HOST.equals(u.getHost())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
+                            new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+                }
+                // A page update that was downloaded and verified replaces the bundled page.
+                File served = updater.servedFile();
+                if (served != null && "/assets/index.html".equals(u.getPath())) {
+                    try {
+                        Map<String, String> h = new HashMap<String, String>();
+                        h.put("Cache-Control", "no-store");
+                        return new WebResourceResponse("text/html", "UTF-8", 200, "OK", h, new FileInputStream(served));
+                    } catch (Exception e) {
+                        // fall back to the bundled page
+                    }
+                }
+                return loader.shouldInterceptRequest(u);
             }
 
             @Override

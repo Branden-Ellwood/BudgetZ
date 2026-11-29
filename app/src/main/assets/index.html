@@ -220,6 +220,7 @@ var WEEKS=52/12;
 var KEY='budgetz.v1';
 /* Inside the Android app a small bridge is present (copy, paste, share sheet). On the web it is absent and the page falls back. */
 var APP=!!window.BudgetBridge;
+var BZ_VERSION='1.2';
 function bridge(n,a){try{var b=window.BudgetBridge;return b&&b[n]?b[n](a):null}catch(e){return null}}
 
 var ICONS={
@@ -315,7 +316,7 @@ function clean(d){
 var S=null;
 try{var raw=localStorage.getItem(KEY);if(raw)S=clean(JSON.parse(raw))}catch(e){}
 if(!S)S=APP?clean(null):seed(); /* the app starts blank; the web preview starts with an example plan */
-var ui={stmt:{range:'3m',from:'',to:'',arch:true,res:null,busy:false},tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
+var ui={upd:{st:'idle',info:null,msg:'',silent:false},appInfo:null,stmt:{range:'3m',from:'',to:'',arch:true,res:null,busy:false},tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
 
 /* ------------------------------------------------------------------ saving: this device first, private account copy when signed in */
 var dbDoc=null,dbTimer=null,dbBusy=false,dbDirty=false,backupOn=false;
@@ -655,6 +656,7 @@ function viewSettings(c){
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="import">'+ic('basket')+'Import from BasketZ</button><button class="btn primary" type="button" data-act="to-basketz">Send budget to BasketZ</button><button class="btn" type="button" data-act="groceries">Copy grocery list</button></div></section>';
   h+='<section class="card"><div class="sec-h"><h2>Your data</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="exp-json">'+(APP?'Share backup':'Download backup')+'</button><button class="btn" type="button" data-act="exp-csv">'+(APP?'Share spending (CSV)':'Download spending (CSV)')+'</button><button class="btn" type="button" data-act="restore">Restore backup</button><button class="btn" type="button" data-act="tab" data-v="statement">Statements and history</button></div><p class="muted small" style="margin-top:10px">Backups hold your plan, spending, money added and the list of archives. Archive files stay on this device, so use Share on an archive to keep a copy elsewhere.</p>'+
     '<div style="margin-top:14px"><button class="btn danger" type="button" data-act="erase">'+ic('trash')+'Erase everything</button></div></section>';
+  h+='<section class="card"><div class="sec-h"><h2>About and updates</h2></div>'+aboutHtml()+'</section>';
   h+='<section class="card flat"><div class="sec-h"><h2>Coming next: AI helper</h2><span class="tag">Soon</span></div><p class="muted">Type or say "chicken 190" and BudgetZ will file it under the right bucket. Later, an AI helper will read receipts, spot patterns and suggest changes. The quick entry box on the Log spending form is already built to hand its text to it.</p></section>';
   return h;
 }
@@ -812,6 +814,51 @@ async function pinKey(k){
   }
 }
 
+/* ------------------------------------------------------------------ app version and updates */
+function getAppInfo(){
+  if(!APP)return null;
+  if(!ui.appInfo){try{ui.appInfo=JSON.parse(window.BudgetBridge.appInfo())}catch(e){ui.appInfo={}}}
+  return ui.appInfo;
+}
+function aboutHtml(){
+  var inf=getAppInfo(),u=ui.upd,h='';
+  if(!APP)return '<p class="muted">BudgetZ web version '+esc(BZ_VERSION)+'. The Android app can update itself from inside the app.</p>';
+  if(!window.BudgetBridge.checkUpdate)return '<p class="muted">BudgetZ '+esc(BZ_VERSION)+'. This older app cannot update itself. Install the newest APK once and updates will arrive inside the app from then on.</p>';
+  h+='<p style="margin-bottom:10px"><b>BudgetZ '+esc(inf.content||BZ_VERSION)+'</b><br><span class="muted small">App '+esc(inf.app||'?')+(inf.downloaded?' · showing an update downloaded after install':'')+'</span></p>';
+  if(u.st==='checking')h+='<div class="empty" style="padding:8px">Checking…</div>';
+  else if(u.st==='busy')h+='<div class="empty" style="padding:8px">Downloading and checking the update…</div>';
+  else if(u.st==='none')h+='<div class="hint ok">You have the newest version.</div>';
+  else if(u.st==='error')h+='<div class="hint bad" role="alert">'+esc(u.msg)+'</div>';
+  else if(u.st==='apk-opened')h+='<div class="hint ok">The installer is open. Tap Install to finish.</div>';
+  else if(u.st==='permission')h+='<div class="hint">Allow BudgetZ to install apps in the screen that just opened, come back here, then tap Update again.</div>';
+  else if(u.st==='ready'&&u.info){var n=u.info.notes||[];
+    h+='<div class="hint ok"><b>Version '+esc(u.info.latest)+' is available</b>'+(n.length?'<ul style="margin:6px 0 0 18px;padding:0">'+n.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+
+      '<p class="muted small" style="margin-top:8px">'+(u.info.kind==='apk'?'This one changes the Android part, so Android will ask you to tap Install.':'Applies right away. No installer needed.')+' A backup of your data is kept first.</p></div>';}
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'+
+    (u.st==='ready'?'<button class="btn primary" type="button" data-act="upd-apply">Update to '+esc(u.info.latest)+'</button>':'<button class="btn primary" type="button" data-act="upd-check"'+(u.st==='checking'||u.st==='busy'?' disabled':'')+'>Check for updates</button>')+
+    (inf.downloaded?'<button class="btn" type="button" data-act="upd-bundled">Use built-in version</button>':'')+
+    (hasPreBackup()?'<button class="btn" type="button" data-act="upd-prebackup">Share pre-update backup</button>':'')+'</div>';
+  return h;
+}
+function hasPreBackup(){try{return !!localStorage.getItem('budgetz.prebackup')}catch(e){return false}}
+function checkUpdate(silent){
+  if(!APP||!window.BudgetBridge.checkUpdate)return;
+  ui.upd={st:'checking',info:null,msg:'',silent:!!silent};
+  try{localStorage.setItem('budgetz.lastcheck',String(Date.now()))}catch(e){}
+  if(!silent&&ui.tab==='settings')render();
+  window.BudgetBridge.checkUpdate();
+}
+window.bzUpdate=function(txt){
+  var o;try{o=JSON.parse(txt)}catch(e){return}
+  var silent=ui.upd.silent;ui.appInfo=null;
+  if(!o.ok){ui.upd={st:'error',info:null,msg:o.error||'The update failed',silent:false};if(silent)ui.upd={st:'idle',info:null,msg:'',silent:false}}
+  else if(o.done){
+    if(o.done==='content'){toast('Updated to '+(o.content||'the newest version'));setTimeout(function(){window.BudgetBridge.reloadPage()},700);return}
+    ui.upd={st:o.done==='apk'?'apk-opened':o.done==='permission'?'permission':'none',info:null,msg:'',silent:false}}
+  else if(o.kind==='none')ui.upd={st:silent?'idle':'none',info:null,msg:'',silent:false};
+  else{ui.upd={st:'ready',info:o,msg:'',silent:false};if(silent)toast('Update '+o.latest+' is ready in Settings')}
+  if(ui.tab==='settings')render();
+};
 /* ------------------------------------------------------------------ history: archives and statements */
 var HISTORY_LIMIT=1500,KEEP_MONTHS=6,archiving=false;
 function toB64(u){var s2='',i,ch=0x8000;for(i=0;i<u.length;i+=ch)s2+=String.fromCharCode.apply(null,u.subarray(i,i+ch));return btoa(s2)}
@@ -973,6 +1020,13 @@ document.addEventListener('click',function(e){
   var item=function(){return S.items.filter(function(x){return x.id===id})[0]};
   switch(a){
     case 'tab':ui.tab=v;render();window.scrollTo(0,0);if(v==='statement'&&!ui.stmt.res)runStatement();break;
+    case 'upd-check':checkUpdate(false);break;
+    case 'upd-apply':
+      try{localStorage.setItem('budgetz.prebackup',JSON.stringify({t:Date.now(),from:BZ_VERSION,data:localStorage.getItem('budgetz.v1')}))}catch(e){}
+      ui.upd.st='busy';render();window.BudgetBridge.applyUpdate();break;
+    case 'upd-prebackup':try{var pb=JSON.parse(localStorage.getItem('budgetz.prebackup'));saveFile('budgetz-pre-update-backup.json',pb.data||'')}catch(e){toast('No backup found')}break;
+    case 'upd-bundled':openSheet({kind:'confirm',title:'Use the built-in version?',body:'BudgetZ goes back to the page that came with the installed app. Your data is not touched. You can update again any time.',ok:'do-upd-bundled',label:'Use built-in'});break;
+    case 'do-upd-bundled':closeSheet();ui.appInfo=null;window.BudgetBridge.useBundled();break;
     case 'st-range':ui.stmt.range=v;if(v==='custom'){render()}else runStatement();break;
     case 'st-csv':if(ui.stmt.res&&ui.stmt.res.csv)saveFile('budgetz-statement-'+ui.stmt.res.id+'.csv',ui.stmt.res.csv);break;
     case 'st-text':if(ui.stmt.res&&ui.stmt.res.text)openSheet({kind:'text',title:'Statement',body:'Copy this or share it. The fingerprint at the bottom lets anyone check it was not edited.',text:ui.stmt.res.text});break;
@@ -1124,6 +1178,7 @@ window.bzIncoming=function(text){
   ui.sheet=r.err?{kind:'import',err:r.err}:{kind:'import',parsed:r,store:0};renderSheet();
 };
 render();
+if(APP){try{var lc=+localStorage.getItem('budgetz.lastcheck')||0;if(Date.now()-lc>864e5)setTimeout(function(){checkUpdate(true)},2500)}catch(e){}}
 })();
 </script>
 
