@@ -2,6 +2,13 @@
 
 Add a section for each new version. The lines under it appear in the app's update card.
 
+## 1.4
+- Paid can now be undone: tap Paid again to mark it as not paid
+- Set the day your month starts (for example the 27th) and what you buy before it counts toward next month
+- Calmer, simpler screens: fewer numbers and buttons, one suggestion at a time
+- Light mode (now the default), with Dark and Match phone as options
+- Tap any logged spending or payment to edit it
+
 ## 1.3
 - Log purchases: paste a purchases code or receipt list to add things you already bought to your spending
 
