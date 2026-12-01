@@ -24,6 +24,16 @@ details.more>summary{cursor:pointer;font-weight:700;padding:14px 4px;color:var(-
 details.more>summary::-webkit-details-marker{display:none}
 details.more[open]>summary{margin-bottom:8px}
 .pen{margin-left:8px;opacity:.6;display:inline-flex;vertical-align:middle}.pen .i{width:14px;height:14px}
+#tourRoot{position:fixed;inset:0;z-index:80}
+#tourRoot .tscrim{position:absolute;inset:0;background:rgba(10,14,22,.55)}
+#tourRoot.hasspot .tscrim{background:transparent}
+#tourRoot .tspot{position:absolute;display:none;border-radius:16px;box-shadow:0 0 0 9999px rgba(10,14,22,.55);outline:2px solid #fff;pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+#tourRoot .tcard{position:absolute;left:12px;right:12px;max-width:400px;margin:0 auto;background:var(--surface);color:var(--fg);border-radius:20px;padding:18px 18px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#tourRoot .tcard h2{font-family:var(--display);font-size:19px;margin:10px 0 6px}
+#tourRoot .tcard p{margin:0 0 16px;color:var(--muted);line-height:1.5}
+#tourRoot .trow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#tourRoot .tdots i{display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--line);margin-right:5px}
+#tourRoot .tdots i.on{width:18px;background:var(--ink)}
 .btn.paid{color:var(--ok);background:var(--ok-s);border-color:transparent}
 :root[data-theme="dark"]{
   --bg:#0E131B; --surface:#161C26; --surface2:#1E2633; --line:#2A3342; --fg:#E8ECF2; --muted:#9BA6B6;
@@ -226,7 +236,7 @@ var WEEKS=52/12;
 var KEY='budgetz.v1';
 /* Inside the Android app a small bridge is present (copy, paste, share sheet). On the web it is absent and the page falls back. */
 var APP=!!window.BudgetBridge;
-var BZ_VERSION='1.4';
+var BZ_VERSION='1.5';
 function bridge(n,a){try{var b=window.BudgetBridge;return b&&b[n]?b[n](a):null}catch(e){return null}}
 
 var ICONS={
@@ -273,7 +283,7 @@ function applyTheme(){var t=S&&S.theme||'light',r=document.documentElement;if(t=
 
 /* ------------------------------------------------------------------ state */
 var START_MONTH=NOW.getDate()>=25?addMonth(CUR,1):CUR; /* near month end you are most likely planning the next month */
-function baseState(){return {v:1,t:0,currency:'P',income:0,tech:'50-30-20',split:{needs:50,wants:30,savings:20},hide:false,pin:null,sample:false,cycle:1,theme:'light',items:[],txns:[],extra:[],archives:[],statements:[],tips:{},tipLog:[],dismissed:{}}}
+function baseState(){return {v:1,t:0,currency:'P',income:0,tech:'50-30-20',split:{needs:50,wants:30,savings:20},hide:false,pin:null,sample:false,cycle:1,theme:'light',tour:false,items:[],txns:[],extra:[],archives:[],statements:[],tips:{},tipLog:[],dismissed:{}}}
 function it(name,bucket,amount,o){o=o||{};return {id:uid(),name:name,bucket:bucket,amount:amount,freq:o.freq||'monthly',month:o.month||'',later:!!o.later,tag:o.tag||'',invest:false,target:0,due:0,note:o.note||''}}
 function seed(){
   var s=baseState(); s.income=1600; s.sample=true;
@@ -296,7 +306,7 @@ function seed(){
 function clean(d){
   var s=baseState(); if(!d||typeof d!=='object')return s;
   s.t=+d.t||0; s.currency=typeof d.currency==='string'&&d.currency.length<=4?d.currency:'P';
-  s.income=Math.max(0,num(d.income)); s.cycle=Math.min(28,Math.max(1,Math.round(num(d.cycle))||1)); s.theme=(d.theme==='auto'||d.theme==='dark')?d.theme:'light'; s.hide=!!d.hide; s.sample=!!d.sample;
+  s.income=Math.max(0,num(d.income)); s.cycle=Math.min(28,Math.max(1,Math.round(num(d.cycle))||1)); s.theme=(d.theme==='auto'||d.theme==='dark')?d.theme:'light'; s.tour=!!d.tour; s.hide=!!d.hide; s.sample=!!d.sample;
   s.tech=typeof d.tech==='string'?d.tech.slice(0,12):'50-30-20';
   if(d.split&&typeof d.split==='object'){var a=num(d.split.needs),b=num(d.split.wants),c=num(d.split.savings);if(a>=0&&b>=0&&c>=0&&Math.round(a+b+c)===100)s.split={needs:a,wants:b,savings:c}}
   if(d.pin&&typeof d.pin.salt==='string'&&typeof d.pin.hash==='string')s.pin={salt:d.pin.salt.slice(0,40),hash:d.pin.hash.slice(0,80)};
@@ -333,7 +343,7 @@ var S=null;
 try{var raw=localStorage.getItem(KEY);if(raw)S=clean(JSON.parse(raw))}catch(e){}
 if(!S)S=APP?clean(null):seed(); /* the app starts blank; the web preview starts with an example plan */
 applyCycle();applyTheme();
-var ui={open:{},upd:{st:'idle',info:null,msg:'',silent:false},appInfo:null,stmt:{range:'3m',from:'',to:'',arch:true,res:null,busy:false},tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
+var ui={tour:null,open:{},upd:{st:'idle',info:null,msg:'',silent:false},appInfo:null,stmt:{range:'3m',from:'',to:'',arch:true,res:null,busy:false},tab:'home',month:START_MONTH,scale:'month',cad:'all',tfilter:'all',sheet:null,locked:!!(S&&S.pin),pinBuf:'',pinMsg:'',celebrated:{}};
 
 /* ------------------------------------------------------------------ saving: this device first, private account copy when signed in */
 var dbDoc=null,dbTimer=null,dbBusy=false,dbDirty=false,backupOn=false;
@@ -665,6 +675,7 @@ function viewSettings(c){
     '<p class="muted small" style="margin-top:10px">Investments count as savings. Pick a line as an investment when you add or edit it.</p></section>';
   h+='<section class="card"><div class="sec-h"><h2>Appearance</h2></div><div class="chips">'+[['light','Light'],['dark','Dark'],['auto','Match phone']].map(function(x){return '<button class="chip" type="button" data-act="theme" data-v="'+x[0]+'" aria-pressed="'+((S.theme||'light')===x[0])+'">'+x[1]+'</button>'}).join('')+'</div></section>';
   h+='<details class="more" data-k="moreSet"'+(ui.open.moreSet?' open':'')+'><summary>More options</summary>';
+  h+='<section class="card"><div class="sec-h"><h2>Help</h2></div><button class="btn" type="button" data-act="tour">Take the tour</button></section>';
   h+='<section class="card"><div class="sec-h"><h2>Security and privacy</h2></div>'+
     '<div class="check" style="justify-content:space-between"><span>Hide amounts on screen</span><button class="btn sm" type="button" data-act="hide">'+(S.hide?'Show':'Hide')+'</button></div>'+
     (S.pin?'<div class="check" style="justify-content:space-between"><span>App lock is on</span><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-act="lock">Lock now</button><button class="btn sm" type="button" data-act="rm-pin">Turn off</button></span></div>':
@@ -859,6 +870,48 @@ async function pinKey(k){
     else if(ui.pinBuf.length===6){ui.pinBuf='';ui.pinMsg='Wrong PIN. Try again.';renderLock()}
   }
 }
+
+/* ------------------------------------------------------------------ first-time tour */
+var TOUR=[
+ {tab:'home',t:'Welcome to BudgetZ',b:'A one-minute tour. Read each note, then tap Next. Nothing here changes your money or your data.'},
+ {tab:'home',sel:'.hero',t:'Safe to spend',b:'This is what is left to spend this month after everything in your plan. It goes down as you spend.'},
+ {tab:'home',sel:'.bk',t:'Needs, wants and savings',b:'Your money is split into three buckets, 50/30/20 by default. Each one shows how much is left in it.'},
+ {tab:'home',sel:'.fab,.side [data-act="add"]',t:'Log what you spend',b:'Tap here each time you buy something. It only takes a few seconds.'},
+ {tab:'plan',sel:'[data-act="pay"]',t:'Your plan',b:'List what you expect to pay each week, month or year. When you have paid something, tap Paid. Tapped by mistake? Tap it again to undo.'},
+ {tab:'spend',sel:'[data-act="add-money"]',t:'Spending and money in',b:'Everything you log appears here, and you can tap any entry to edit it. If extra money arrives, add it here too.'},
+ {tab:'settings',sel:'form[data-form="income"]',t:'Set your amount',b:'Enter what you have each month. If your money arrives on a set day, like the 27th, enter it as the day your month starts.'},
+ {tab:'home',t:'You are ready',b:'That is all you need. You can replay this tour any time from Settings, under More options.'}
+];
+function findVisible(sel){var l=document.querySelectorAll(sel);for(var i=0;i<l.length;i++){if(l[i].getClientRects().length)return l[i]}return null}
+function startTour(){if(ui.tour)return;if(ui.sheet){ui.sheet=null;renderSheet()}ui.tour={i:0};showStep(0)}
+function showStep(i){
+  var st=TOUR[i],last=i===TOUR.length-1;ui.tour.i=i;
+  if(st.tab&&ui.tab!==st.tab){ui.tab=st.tab;render();window.scrollTo(0,0)}
+  var root=$('#tourRoot');if(!root){root=document.createElement('div');root.id='tourRoot';document.body.appendChild(root)}
+  root.innerHTML='<div class="tscrim"></div><div class="tspot"></div><div class="tcard" role="dialog" aria-modal="true" aria-labelledby="tourT"><div class="tdots" aria-label="Step '+(i+1)+' of '+TOUR.length+'">'+TOUR.map(function(x,k){return '<i'+(k===i?' class="on"':'')+'></i>'}).join('')+'</div>'+
+    '<h2 id="tourT">'+esc(st.t)+'</h2><p>'+esc(st.b)+'</p><div class="trow">'+(i>0?'<button class="btn" type="button" data-act="tour-back">Back</button>':'<button class="link" type="button" data-act="tour-skip">Skip tour</button>')+
+    '<button class="btn primary" type="button" data-act="tour-next">'+(last?'Start budgeting':'Next')+'</button></div>'+(i>0&&!last?'<button class="link" type="button" data-act="tour-skip" style="margin-top:10px">Skip tour</button>':'')+'</div>';
+  var el=st.sel?findVisible(st.sel):null;if(el){try{el.scrollIntoView({block:'center'})}catch(e){}}
+  placeTour();setTimeout(placeTour,150);
+  var nb=$('[data-act="tour-next"]',root);if(nb)try{nb.focus({preventScroll:true})}catch(e){}
+}
+function placeTour(){
+  var root=$('#tourRoot');if(!root||!ui.tour)return;
+  var st=TOUR[ui.tour.i],el=st.sel?findVisible(st.sel):null,spot=$('.tspot',root),card=$('.tcard',root);
+  root.classList.toggle('hasspot',!!el);
+  if(el){
+    var r=el.getBoundingClientRect(),p=6;
+    spot.style.display='block';spot.style.left=(r.left-p)+'px';spot.style.top=(r.top-p)+'px';spot.style.width=(r.width+2*p)+'px';spot.style.height=(r.height+2*p)+'px';
+    if(r.top+r.height/2>window.innerHeight/2){card.style.top='max(12px,env(safe-area-inset-top,0px))';card.style.bottom='auto'}
+    else{card.style.bottom='max(16px,env(safe-area-inset-bottom,0px))';card.style.top='auto'}
+  }else{
+    spot.style.display='none';card.style.top='50%';card.style.bottom='auto';card.style.transform='translateY(-50%)';return;
+  }
+  card.style.transform='none';
+}
+function endTour(){ui.tour=null;var r=$('#tourRoot');if(r)r.remove();S.tour=true;save();ui.tab='home';render();window.scrollTo(0,0)}
+window.addEventListener('resize',function(){placeTour()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&ui.tour)endTour()});
 
 /* ------------------------------------------------------------------ app version and updates */
 function getAppInfo(){
@@ -1066,6 +1119,10 @@ document.addEventListener('click',function(e){
   var item=function(){return S.items.filter(function(x){return x.id===id})[0]};
   switch(a){
     case 'tab':ui.tab=v;render();window.scrollTo(0,0);if(v==='statement'&&!ui.stmt.res)runStatement();break;
+    case 'tour':closeSheet();startTour();break;
+    case 'tour-next':if(ui.tour){if(ui.tour.i>=TOUR.length-1)endTour();else showStep(ui.tour.i+1)}break;
+    case 'tour-back':if(ui.tour&&ui.tour.i>0)showStep(ui.tour.i-1);break;
+    case 'tour-skip':endTour();break;
     case 'upd-check':checkUpdate(false);break;
     case 'upd-apply':
       try{localStorage.setItem('budgetz.prebackup',JSON.stringify({t:Date.now(),from:BZ_VERSION,data:localStorage.getItem('budgetz.v1')}))}catch(e){}
@@ -1235,6 +1292,7 @@ window.bzIncoming=function(text){
   ui.sheet=r.err?{kind:'import',err:r.err}:{kind:'import',parsed:r,store:0};renderSheet();
 };
 render();
+if(!S.tour&&!S.txns.length&&!S.extra.length)setTimeout(startTour,700);
 if(APP){try{var lc=+localStorage.getItem('budgetz.lastcheck')||0;if(Date.now()-lc>864e5)setTimeout(function(){checkUpdate(true)},2500)}catch(e){}}
 })();
 </script>

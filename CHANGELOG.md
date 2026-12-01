@@ -2,6 +2,10 @@
 
 Add a section for each new version. The lines under it appear in the app's update card.
 
+## 1.5
+- A short first-time tour: simple notes that explain each part, one tap at a time
+- Replay it any time: Settings, More options, Take the tour
+
 ## 1.4
 - Paid can now be undone: tap Paid again to mark it as not paid
 - Set the day your month starts (for example the 27th) and what you buy before it counts toward next month
