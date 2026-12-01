@@ -10,6 +10,16 @@ A budgeting app that splits your money into needs, wants and savings (50/30/20 o
 
 You can also build it yourself: the **Build APK** action runs on every push (about 3 to 5 minutes), or open this folder in Android Studio and choose Build > Build APK(s).
 
+## iPhone and iPad
+
+There is no App Store app (that needs an Apple developer account), but BudgetZ installs from Safari and then behaves like an app, with its own icon, full screen and offline use.
+
+1. On the iPhone, open the BudgetZ web address in **Safari**: https://branden-ellwood.github.io/BudgetZ/
+2. Tap the **Share** button, then **Add to Home Screen**.
+3. Open BudgetZ from the new icon. Enter your budget **after** installing, because the installed app keeps its own data, separate from Safari.
+
+Updates arrive by themselves when the app is opened online. Settings, More options, About and updates shows the version and can check. The web app is built by the `pages` job in the workflow from the same page as the Android app.
+
 ## Updating
 
 - Open Settings, then About, then **Check for updates**. Most updates change only the app page: they download, are checked against a fingerprint, and apply on the next load without an installer. Your data is left alone and a backup is kept first.
