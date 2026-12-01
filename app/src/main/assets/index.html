@@ -39,6 +39,7 @@ details.more[open]>summary{margin-bottom:8px}
 .sw[aria-pressed="true"],.sw[data-on="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .sw .dots{display:flex;gap:4px}.sw .dots i{width:16px;height:16px;border-radius:50%;display:block}
 .sw>span:last-child{font-size:12px;font-weight:700}
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px}}
 .btn.paid{color:var(--ok);background:var(--ok-s);border-color:transparent}
 :root[data-theme="dark"]{
   --bg:#0E131B; --surface:#161C26; --surface2:#1E2633; --line:#2A3342; --fg:#E8ECF2; --muted:#9BA6B6;
@@ -241,7 +242,10 @@ var WEEKS=52/12;
 var KEY='budgetz.v1';
 /* Inside the Android app a small bridge is present (copy, paste, share sheet). On the web it is absent and the page falls back. */
 var APP=!!window.BudgetBridge;
-var BZ_VERSION='1.6';
+var BZ_VERSION='1.7';
+var IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var STANDALONE=!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+var PWA=!APP&&!window.claude&&('serviceWorker' in navigator)&&location.protocol==='https:';
 function bridge(n,a){try{var b=window.BudgetBridge;return b&&b[n]?b[n](a):null}catch(e){return null}}
 
 var ICONS={
@@ -563,6 +567,8 @@ function viewHome(c){
   var h='';
   if(!S.items.length&&S.income<=0)h+='<section class="card"><h2 class="disp" style="font-size:20px;margin-bottom:6px">Welcome to BudgetZ</h2><p class="muted" style="margin-bottom:14px">Add the money you have this month and BudgetZ splits it for you. Already used the web version? Restore your backup instead.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-act="go" data-v="settings">Set budget amount</button><button class="btn" type="button" data-act="restore">Restore a backup</button></div></section>';
   if(S.sample)h+='<div class="banner"><span><b>This is your December plan</b> from your spreadsheet. Change anything, or start from a blank budget.</span><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-act="keep">Keep it</button><button class="btn sm" type="button" data-act="fresh">Start fresh</button></span></div>';
+  if(IOS&&PWA&&!STANDALONE&&!ui.iosHintOff){var seen=false;try{seen=!!localStorage.getItem('budgetz.iosHint')}catch(e){}
+    if(!seen)h+='<div class="banner"><span><b>Install BudgetZ</b> Tap the Share button in Safari, then <b>Add to Home Screen</b>. Do this before you enter your budget, because the installed app keeps its own data.</span><span style="display:flex;gap:8px"><button class="btn sm" type="button" data-act="ios-hint-off">Got it</button></span></div>'}
   var cl=Assistant.advise(c);
   var headline,sub,pl;
   if(c.income<=0){headline='Set your budget';sub='Add the money you have to work with.';pl=pill('neutral','Not set')}
@@ -714,6 +720,7 @@ function viewSettings(c){
       '<label class="sw" aria-label="Pick your own colour" style="cursor:pointer" data-on="'+(cp==='custom')+'"><input type="color" id="accent" value="'+esc(S.accent||'#2F5FD0')+'" style="width:56px;height:20px;border:0;padding:0;background:none;cursor:pointer;margin:2px 0"><span>Your colour</span></label></div></section>';
   h+='<details class="more" data-k="moreSet"'+(ui.open.moreSet?' open':'')+'><summary>More options</summary>';
   h+='<section class="card"><div class="sec-h"><h2>Home screen</h2></div><p class="muted small" style="margin-bottom:8px">Show only what you want on Home.</p>'+[['tips','Suggestions'],['goals','Savings goals'],['soon','Coming up'],['recent','Recent spending'],['ms','Milestones']].map(function(x){return '<label class="check"><input type="checkbox" data-home="'+x[0]+'"'+(HV(x[0])?' checked':'')+'> '+x[1]+'</label>'}).join('')+'</section>';
+  if(!APP&&!STANDALONE&&!window.claude)h+='<section class="card"><div class="sec-h"><h2>Install on your phone</h2></div><p class="muted">'+(IOS?'In Safari, tap the Share button, then <b>Add to Home Screen</b>. Open BudgetZ from that icon from then on.':'In your browser menu, choose <b>Install app</b> or <b>Add to Home screen</b>.')+'</p><p class="muted small" style="margin-top:8px">The installed app keeps its own data, separate from the browser. Install first, then enter your budget, or use Backup and Restore to move it across.</p></section>';
   h+='<section class="card"><div class="sec-h"><h2>Help</h2></div><button class="btn" type="button" data-act="tour">Take the tour</button></section>';
   h+='<section class="card"><div class="sec-h"><h2>Security and privacy</h2></div>'+
     '<div class="check" style="justify-content:space-between"><span>Hide amounts on screen</span><button class="btn sm" type="button" data-act="hide">'+(S.hide?'Show':'Hide')+'</button></div>'+
@@ -960,7 +967,11 @@ function getAppInfo(){
 }
 function aboutHtml(){
   var inf=getAppInfo(),u=ui.upd,h='';
-  if(!APP)return '<p class="muted">BudgetZ web version '+esc(BZ_VERSION)+'. The Android app can update itself from inside the app.</p>';
+  if(!APP){
+    if(!PWA)return '<p class="muted">BudgetZ web version '+esc(BZ_VERSION)+'. The Android app can update itself from inside the app.</p>';
+    var wu=ui.webUpd||'';
+    return '<p style="margin-bottom:10px"><b>BudgetZ '+esc(BZ_VERSION)+'</b></p>'+(wu==='checking'?'<div class="empty" style="padding:8px">Checking\u2026</div>':wu==='new'?'<div class="hint ok"><b>Version '+esc(ui.webNew)+' is ready</b></div>':wu==='same'?'<div class="hint ok">You have the newest version.</div>':wu==='error'?'<div class="hint bad">Could not check. Are you online?</div>':'')+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'+(wu==='new'?'<button class="btn primary" type="button" data-act="web-reload">Reload to update</button>':'<button class="btn primary" type="button" data-act="web-update">Check for updates</button>')+'</div>';}
   if(!window.BudgetBridge.checkUpdate)return '<p class="muted">BudgetZ '+esc(BZ_VERSION)+'. This older app cannot update itself. Install the newest APK once and updates will arrive inside the app from then on.</p>';
   h+='<p style="margin-bottom:10px"><b>BudgetZ '+esc(inf.content||BZ_VERSION)+'</b><br><span class="muted small">App '+esc(inf.app||'?')+(inf.downloaded?' · showing an update downloaded after install':'')+'</span></p>';
   if(u.st==='checking')h+='<div class="empty" style="padding:8px">Checking…</div>';
@@ -977,6 +988,13 @@ function aboutHtml(){
     (inf.downloaded?'<button class="btn" type="button" data-act="upd-bundled">Use built-in version</button>':'')+
     (hasPreBackup()?'<button class="btn" type="button" data-act="upd-prebackup">Share pre-update backup</button>':'')+'</div>';
   return h;
+}
+function webUpdate(){
+  ui.webUpd='checking';render();
+  fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(v){
+    if(v&&v.name&&v.name!==BZ_VERSION){ui.webUpd='new';ui.webNew=v.name;try{navigator.serviceWorker.getRegistration().then(function(g){if(g)g.update()})}catch(e){}}else ui.webUpd='same';
+    if(ui.tab==='settings')render();
+  }).catch(function(){ui.webUpd='error';if(ui.tab==='settings')render()});
 }
 function hasPreBackup(){try{return !!localStorage.getItem('budgetz.prebackup')}catch(e){return false}}
 function checkUpdate(silent){
@@ -1130,11 +1148,21 @@ function burst(){
   var d=document.createElement('div');d.className='confetti';d.setAttribute('aria-hidden','true');d.innerHTML=h;document.body.appendChild(d);setTimeout(function(){d.remove()},3200);
 }
 function addTxn(o){S.txns.push({id:uid(),date:o.date||defaultDate(),amount:r2(o.amount),name:o.name||'',bucket:o.bucket,itemId:o.itemId||''})}
+function webSave(name,data,type){
+  var mt=type||(/\.csv$/i.test(name)?'text/csv':/\.json$/i.test(name)?'application/json':'text/plain');
+  (async function(){
+    try{var f=new File([data],name,{type:mt});
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}
+    }catch(e){if(e&&e.name==='AbortError')return}
+    try{var u=URL.createObjectURL(new Blob([data],{type:mt})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u)},1500);toast('Saved '+name);return}catch(e){}
+    openSheet({kind:'text',title:'Copy your data',body:'The file could not be saved here. Copy this text and keep it somewhere safe.',text:data});
+  })();
+}
 function saveFile(name,data,type){
   if(APP){bridge('shareText',data);return}
   (async function(){
     try{var dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
-      if(!dl){openSheet({kind:'text',title:'Copy your data',body:'Downloads are not available here. Copy this text and keep it somewhere safe.',text:data});return}
+      if(!dl){webSave(name,data,type);return}
       await dl.save({filename:name,data:data});toast('Saved '+name);
     }catch(e){if(e&&e.code==='declined')return;openSheet({kind:'text',title:'Copy your data',body:'The file could not be saved here. Copy this text and keep it somewhere safe.',text:data})}
   })();
@@ -1159,6 +1187,9 @@ document.addEventListener('click',function(e){
   switch(a){
     case 'tab':ui.tab=v;render();window.scrollTo(0,0);if(v==='statement'&&!ui.stmt.res)runStatement();break;
     case 'tour':closeSheet();startTour();break;
+    case 'ios-hint-off':try{localStorage.setItem('budgetz.iosHint','1')}catch(e){}ui.iosHintOff=true;render();break;
+    case 'web-update':webUpdate();break;
+    case 'web-reload':location.reload();break;
     case 'tour-next':if(ui.tour){if(ui.tour.i>=TOUR.length-1)endTour();else showStep(ui.tour.i+1)}break;
     case 'tour-back':if(ui.tour&&ui.tour.i>0)showStep(ui.tour.i-1);break;
     case 'tour-skip':endTour();break;
@@ -1335,6 +1366,7 @@ window.bzIncoming=function(text){
   ui.sheet=r.err?{kind:'import',err:r.err}:{kind:'import',parsed:r,store:0};renderSheet();
 };
 render();
+if(PWA){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
 if(!S.tour&&!S.txns.length&&!S.extra.length)setTimeout(startTour,700);
 if(APP){try{var lc=+localStorage.getItem('budgetz.lastcheck')||0;if(Date.now()-lc>864e5)setTimeout(function(){checkUpdate(true)},2500)}catch(e){}}
 })();

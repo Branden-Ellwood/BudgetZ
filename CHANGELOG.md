@@ -2,6 +2,11 @@
 
 Add a section for each new version. The lines under it appear in the app's update card.
 
+## 1.7
+- Works on iPhone and iPad: install it from Safari with Add to Home Screen
+- Saving and sharing backups and statements works in the web app, with the iPhone share sheet
+- Inputs no longer zoom the screen on iPhone
+
 ## 1.6
 - Colour themes: Classic, Ocean, Forest, Sunset, Berry and Graphite, each with light and dark versions
 - Pick your own colour for buttons and highlights
