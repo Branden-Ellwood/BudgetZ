@@ -2,6 +2,11 @@
 
 Add a section for each new version. The lines under it appear in the app's update card.
 
+## 1.6
+- Colour themes: Classic, Ocean, Forest, Sunset, Berry and Graphite, each with light and dark versions
+- Pick your own colour for buttons and highlights
+- Choose which cards appear on Home
+
 ## 1.5
 - A short first-time tour: simple notes that explain each part, one tap at a time
 - Replay it any time: Settings, More options, Take the tour
